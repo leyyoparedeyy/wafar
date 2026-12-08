@@ -2,7 +2,12 @@ import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = BASE_DIR / "data"
+# Hosts with ephemeral application files can mount persistent storage here.
+# Keep the database and its sibling backups directory under the same root.
+STORAGE_ROOT = Path(os.getenv("APP_STORAGE_DIR", str(BASE_DIR))).expanduser()
+if not STORAGE_ROOT.is_absolute():
+    raise ValueError("APP_STORAGE_DIR must be an absolute path")
+DATA_DIR = STORAGE_ROOT / "data"
 STATIC_DIR = BASE_DIR / "static"
 DATABASE_PATH = DATA_DIR / "fieldflow.db"
 BRAND_LOGO_STEM = "beyond2u-logo"

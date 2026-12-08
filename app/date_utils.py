@@ -28,10 +28,12 @@ def normalize_date(value: Any, *, default_year: int | None = None) -> str | None
         except (ValueError, OverflowError, TypeError):
             pass
 
-    text = str(value).strip()
+    text = " ".join(str(value).split())
     if not text:
         return None
     year = default_year or date.today().year
+    # Excel files may contain ordinal dates such as 15th Dec 26.
+    text = re.sub(r"(?i)\b(\d{1,2})(st|nd|rd|th)\b", r"\1", text)
     compact = re.fullmatch(r"(\d{1,2})[\s\-/]([A-Za-z]{3,9})(?:[\s\-/](\d{2,4}))?", text)
     if compact:
         day, month_name, parsed_year = compact.groups()
@@ -42,7 +44,8 @@ def normalize_date(value: Any, *, default_year: int | None = None) -> str | None
                 final_year += 2000
             return date(final_year, month, int(day)).isoformat()
 
-    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%m/%d/%Y", "%Y/%m/%d", "%d %B %Y", "%d %b %Y"):
+    # Dotted dates are day-first, matching the deployment spreadsheets.
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%d.%m.%y", "%m/%d/%Y", "%Y/%m/%d", "%d %B %Y", "%d %b %Y"):
         try:
             return datetime.strptime(text, fmt).date().isoformat()
         except ValueError:

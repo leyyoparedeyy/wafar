@@ -1,6 +1,9 @@
 from io import BytesIO
 from pathlib import Path
 import hashlib
+import os
+import subprocess
+import sys
 
 from openpyxl import Workbook, load_workbook
 from fastapi.testclient import TestClient
@@ -38,6 +41,149 @@ def test_date_normalization():
     assert normalize_date("3-Dec", default_year=2026) == "2026-12-03"
     assert normalize_date("04 December 2026") == "2026-12-04"
     assert normalize_date("2026-12-05") == "2026-12-05"
+    assert normalize_date("14.12.2026") == "2026-12-14"
+    assert normalize_date("1.2.2027") == "2027-02-01"
+    assert normalize_date("15th Dec 26") == "2026-12-15"
+    assert normalize_date("16TH Dec 2026") == "2026-12-16"
+    assert normalize_date("16\u00a0December 2026") == "2026-12-16"
+
+
+def test_persistent_storage_configuration(tmp_path):
+    env = os.environ.copy()
+    env.update(APP_STORAGE_DIR=str(tmp_path), APP_ENV="development")
+    result = subprocess.run(
+        [sys.executable, "-c", "from app.config import DATABASE_PATH; from app.database import backup_directory; print(DATABASE_PATH); print(backup_directory(DATABASE_PATH))"],
+        cwd=ROOT, env=env, capture_output=True, text=True, check=True,
+    )
+    lines = result.stdout.splitlines()
+    assert Path(lines[0]) == tmp_path / "data" / "fieldflow.db"
+    assert Path(lines[1]) == tmp_path / "backups"
+
+
+def test_production_rejects_short_initial_credentials(tmp_path, monkeypatch):
+    monkeypatch.setattr(main_module, "DATABASE_PATH", tmp_path / "data" / "test.db")
+    monkeypatch.setattr(main_module, "APP_ENV", "production")
+    monkeypatch.setattr(main_module, "STAFF_ID", "staff-team")
+    monkeypatch.setattr(main_module, "STAFF_PASSWORD", "short")
+    monkeypatch.setattr(main_module, "SUPERVISOR_PIN", "9876")
+    with pytest.raises(RuntimeError, match="staff password"):
+        with TestClient(main_module.app):
+            pass
+
+
+def test_supervisor_can_delete_audit_event_and_selected_backup(tmp_path, monkeypatch):
+    api_db = tmp_path / 'data' / 'deletions.db'
+    monkeypatch.setattr(main_module, 'DATABASE_PATH', api_db)
+    with TestClient(main_module.app) as client:
+        assert client.delete('/api/supervisor/audit-log/1').status_code == 401
+        assert client.delete('/api/admin/backups/fieldflow_20261207T123456123456Z_abcdef.db').status_code == 401
+        assert staff_sign_in(client).status_code == 200
+        assert client.delete('/api/supervisor/audit-log/1').status_code == 401
+        assert client.post('/api/supervisor/unlock', json={'pin': '1234'}).status_code == 200
+        events = client.get('/api/supervisor/audit-log').json()['events']
+        event_id = events[0]['id']
+        assert client.delete(f'/api/supervisor/audit-log/{event_id}').status_code == 200
+        backups = client.get('/api/admin/backups').json()['backups']
+        assert len(backups) == 1
+        db = connect(tmp_path / 'backups' / backups[0]['filename'])
+        try:
+            assert db.execute('SELECT 1 FROM audit_log WHERE id=?', (event_id,)).fetchone()
+        finally:
+            db.close()
+        assert client.delete('/api/admin/backups/not-a-backup.db').status_code == 400
+        filename = backups[0]['filename']
+        assert client.delete(f'/api/admin/backups/{filename}').status_code == 200
+        assert client.delete(f'/api/admin/backups/{filename}').status_code == 404
+        assert client.get('/api/admin/backups').json()['backups'] == []
+        actions = [item['action'] for item in client.get('/api/supervisor/audit-log').json()['events']]
+        assert 'audit.deleted' in actions and 'backup.deleted' in actions
+
+
+def test_import_alternate_headers_without_status_preserves_existing_status(tmp_path):
+    db_path = tmp_path / "test.db"
+    init_db(db_path)
+    workbook = Workbook()
+    sheet = workbook.active
+    headers = EXCEL_COLUMNS[:-1].copy()
+    headers[3] = "Contact number"
+    headers[5] = "Last-Logged-On-User"
+    headers[9] = "DATE APPOINTMENT"
+    sheet.append(headers)
+    sheet.append(["AIMAN HARIS", "HOST-1", "Demo Client", "018-7869924", "Bangi", "188507", "Windows 11", "BNC5RG3", "Latitude 3420", "9-Dec", ""])
+    contents = BytesIO()
+    workbook.save(contents)
+    contents.seek(0)
+    with connect(db_path) as db:
+        assert import_workbook(db, contents, "demo.xlsx")["inserted"] == 1
+        task = db.execute("SELECT * FROM tasks").fetchone()
+        assert task["status"] == "Pending"
+        assert task["contact_number"] == "018-7869924"
+        assert task["last_logged_on"] == "188507"
+        db.execute("UPDATE tasks SET status='In Progress' WHERE id=?", (task["id"],))
+        contents.seek(0)
+        assert import_workbook(db, contents, "demo.xlsx")["updated"] == 1
+        assert db.execute("SELECT status FROM tasks").fetchone()[0] == "In Progress"
+
+
+def test_import_reordered_headers_and_extra_columns(tmp_path):
+    db_path = tmp_path / "test.db"
+    init_db(db_path)
+    workbook = Workbook()
+    sheet = workbook.active
+    headers = ["Extra notes", *reversed(EXCEL_COLUMNS[:-1]), "Other field"]
+    values = ["ignored", *reversed(["ALI", "PC-1", "Client", "0123", "Bangi", "user", "Windows", "SERIAL-1", "Laptop", "2026-12-09", ""]), "ignored"]
+    sheet.append(headers)
+    sheet.append(values)
+    contents = BytesIO()
+    workbook.save(contents)
+    contents.seek(0)
+    with connect(db_path) as db:
+        assert import_workbook(db, contents, "demo.xlsx")["inserted"] == 1
+        row = db.execute("SELECT * FROM tasks").fetchone()
+        assert (row["hostname"], row["client_name"], row["status"]) == ("PC-1", "Client", "Pending")
+
+
+def test_import_unknown_serial_is_not_a_duplicate_or_overwrite(tmp_path):
+    db_path = tmp_path / "test.db"
+    init_db(db_path)
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.append(EXCEL_COLUMNS)
+    sheet.append(["ALI", "PC-1", "Client 1", "", "", "", "", "SERIAL-1", "", "2026-12-09", "", ""])
+    contents = BytesIO()
+    workbook.save(contents)
+    contents.seek(0)
+    with connect(db_path) as db:
+        import_workbook(db, contents, "first.xlsx")
+        sheet.cell(2, 8, "Unknown")
+        sheet.append(["ALI", "PC-2", "Client 2", "", "", "", "", "unknown", "", "2026-12-09", "", ""])
+        sheet.append(["ALI", "PC-3", "Client 3", "", "", "", "", "UNKNOWN", "", "2026-12-09", "", ""])
+        contents = BytesIO()
+        workbook.save(contents)
+        contents.seek(0)
+        result = import_workbook(db, contents, "second.xlsx")
+        assert (result["updated"], result["inserted"]) == (1, 2)
+        rows = db.execute("SELECT hostname, serial_number FROM tasks ORDER BY hostname").fetchall()
+        assert [(row["hostname"], row["serial_number"]) for row in rows] == [("PC-1", "SERIAL-1"), ("PC-2", ""), ("PC-3", "")]
+
+
+def test_import_prefers_appointment_worksheet_over_active_inventory(tmp_path):
+    db_path = tmp_path / "test.db"
+    init_db(db_path)
+    workbook = Workbook()
+    inventory = workbook.active
+    inventory.title = "MIGRATION"
+    inventory.append(EXCEL_COLUMNS)
+    inventory.append(["ALI", "INVENTORY-PC", "Inventory", "", "", "", "", "INV-SERIAL", "", "2026-12-09", "", ""])
+    appointments = workbook.create_sheet("APPOINTMENT")
+    appointments.append(EXCEL_COLUMNS[:-1])
+    appointments.append(["ALI", "APPOINTMENT-PC", "Client", "", "", "", "", "APPT-SERIAL", "", "2026-12-09", ""])
+    contents = BytesIO()
+    workbook.save(contents)
+    contents.seek(0)
+    with connect(db_path) as db:
+        assert import_workbook(db, contents, "demo.xlsx")["inserted"] == 1
+        assert db.execute("SELECT hostname FROM tasks").fetchone()[0] == "APPOINTMENT-PC"
 
 
 def test_import_sample_and_preserve_web_changes(tmp_path):

@@ -7,6 +7,8 @@ __pycache__/
 *.py[cod]
 data/
 backups/
+.demo-data/
+.demo-tools/
 *.xlsx
 *.xls
 *.xlsm

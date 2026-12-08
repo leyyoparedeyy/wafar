@@ -72,6 +72,18 @@ async def lifespan(_app: FastAPI):
                 raise RuntimeError("Change the default staff credentials before production startup")
             if default_supervisor_pin:
                 raise RuntimeError("Change the default Supervisor PIN before production startup")
+            if not 3 <= len(staff_id) <= 64 or not staff_id.isprintable() or staff_id != staff_id.strip():
+                raise RuntimeError("Production staff ID must be 3–64 printable characters without surrounding spaces")
+            if "staff_password_hash" not in settings and (
+                not 8 <= len(STAFF_PASSWORD) <= 128 or not STAFF_PASSWORD.isprintable()
+                or STAFF_PASSWORD != STAFF_PASSWORD.strip()
+            ):
+                raise RuntimeError("Production staff password must be 8–128 printable characters without surrounding spaces")
+            if "supervisor_pin" not in settings and (
+                not 4 <= len(SUPERVISOR_PIN) <= 64 or not SUPERVISOR_PIN.isprintable()
+                or SUPERVISOR_PIN != SUPERVISOR_PIN.strip()
+            ):
+                raise RuntimeError("Production Supervisor PIN must be 4–64 printable characters without surrounding spaces")
         if not has_staff_credentials:
             db.execute("INSERT INTO app_settings(key,value) VALUES('staff_id',?)", (STAFF_ID,))
         if "staff_password_hash" not in settings:
@@ -632,6 +644,39 @@ def list_audit_log(
 @app.get("/api/admin/backups")
 def list_backups(_auth: None = Depends(require_supervisor)) -> dict:
     return {"backups": list_database_backups(DATABASE_PATH)}
+
+
+@app.delete("/api/supervisor/audit-log/{event_id}")
+def delete_audit_event(event_id: int, _auth: None = Depends(require_supervisor)) -> dict:
+    with db_session(DATABASE_PATH) as db:
+        if not db.execute("SELECT 1 FROM audit_log WHERE id=?", (event_id,)).fetchone():
+            raise HTTPException(status_code=404, detail="Audit event not found")
+    try:
+        backup_database(DATABASE_PATH)
+    except (OSError, sqlite3.Error) as exc:
+        raise HTTPException(status_code=500, detail="Could not create a safety backup; audit event was not deleted") from exc
+    with db_session(DATABASE_PATH) as db:
+        deleted = db.execute("DELETE FROM audit_log WHERE id=?", (event_id,)).rowcount
+        if not deleted:
+            raise HTTPException(status_code=404, detail="Audit event not found")
+        _audit(db, "audit.deleted", "audit_log", event_id)
+    return {"message": "Audit event deleted; a safety backup was created."}
+
+
+@app.delete("/api/admin/backups/{filename}")
+def delete_backup(filename: str, _auth: None = Depends(require_supervisor)) -> dict:
+    try:
+        backup_path = resolve_backup_path(DATABASE_PATH, filename)
+        if not backup_path.is_file():
+            raise HTTPException(status_code=404, detail="Backup not found")
+        backup_path.unlink()
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Invalid backup filename") from exc
+    except OSError as exc:
+        raise HTTPException(status_code=500, detail="Could not delete the backup") from exc
+    with db_session(DATABASE_PATH) as db:
+        _audit(db, "backup.deleted", "backup", filename)
+    return {"message": "Backup deleted."}
 
 
 @app.post("/api/admin/backups/{filename}/restore")

@@ -27,13 +27,13 @@ $('#themeToggle').addEventListener('click', () => {
   try { localStorage.setItem('b2u-theme', theme); } catch (_) {}
 });
 const esc = value => String(value ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-const state = { view:'engineer', section:'overview', meta:null, staffAuthenticated:false, unlocked:false, engineerTasks:[], supervisorTasks:[], batches:[], limit:20, editing:null, file:null, selectedTask:null, request:0 };
+const state = { view:'engineer', section:'overview', meta:null, staffAuthenticated:false, unlocked:false, engineerTasks:[], supervisorTasks:[], batches:[], limit:20, editing:null, files:[], importing:false, selectedTask:null, request:0 };
 function t(key, values = {}) { let text = dictionary.en[key] ?? key; for (const [k,v] of Object.entries(values)) text = text.replaceAll(`{${k}}`, String(v)); return text; }
 function statusLabel(value) { return dictionary.en.statusValues[value] || value; }
 function checklistLabel(value) { return dictionary.en.checklistValues[value] || value; }
 function dateLabel(value) { if (!value) return t('dateUnknown'); return new Intl.DateTimeFormat('en-MY',{day:'numeric',month:'short',year:'numeric'}).format(new Date(`${value}T00:00:00`)); }
 function dateTime(value) { if (!value) return '—'; return new Intl.DateTimeFormat('en-MY',{dateStyle:'medium',timeStyle:'short'}).format(new Date(value)); }
-function utcDateTime(value) { if (!value) return '—'; return new Intl.DateTimeFormat('en-MY',{dateStyle:'medium',timeStyle:'short',timeZone:'UTC'}).format(new Date(value)); }
+function utcDateTime(value) { if (!value) return '—'; return `${new Intl.DateTimeFormat('en-MY',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kuala_Lumpur'}).format(new Date(value))} MYT`; }
 function digits(value) { return String(value || '').replace(/\D/g,''); }
 function wa(value) { const number=digits(value); return number.startsWith('0') ? `60${number.slice(1)}` : number; }
 function mask(value) { const s=String(value || ''); return s ? s.replace(/\d(?=(?:\D*\d){4})/g,'•') : t('noPhone'); }
@@ -116,6 +116,8 @@ document.addEventListener('click',async event=>{
  if(action.dataset.action==='delete-task'){if(!await confirmAction(t('confirmTask'),`${task.client_name} · ${task.hostname||task.serial_number}\n\n${t('backup')}`))return;try{await api(`/api/admin/tasks/${id}`,{method:'DELETE'});if($('#detailDialog').open)$('#detailDialog').close();toast(t('deleteDone'));await loadMeta();await loadSupervisor();}catch(error){toast(error.message,true);}return;}
  if(action.dataset.action==='delete-batch'){const batch=state.batches.find(x=>x.id===id);if(!batch||!await confirmAction(t('confirmBatch'),`${t('confirmDetails',{name:batch.filename,date:dateTime(batch.imported_at),count:batch.linked_task_count})}\n\n${t('backup')}`))return;try{await api(`/api/imports/${id}`,{method:'DELETE'});toast(t('deleteDone'));await loadMeta();await loadSupervisor();}catch(error){toast(error.message,true);}return;}
  if(action.dataset.action==='restore-backup'){const filename=action.dataset.filename;if(!filename||!await confirmAction('Restore database backup?',`Restore ${filename}?\n\nThe current database will first be saved as a safety backup. All staff sessions will be revoked. Type RESET to confirm.`,true))return;action.disabled=true;try{const result=await api(`/api/admin/backups/${encodeURIComponent(filename)}/restore`,{method:'POST'});resetStaffUI();showStaffLogin(`${result.message} Safety backup: ${result.safety_backup}`);}catch(error){toast(error.message,true);action.disabled=false;}return;}
+ if(action.dataset.action==='delete-audit'){const auditId=Number(action.dataset.id),entry=settingsLists.audit.items.find(item=>item.id===auditId);if(!entry||!await confirmAction('Delete audit event?',`Delete ${entry.action} from ${utcDateTime(entry.occurred_at)}? A database backup will be created first. This deletion is recorded in the audit log.`))return;action.disabled=true;try{await api(`/api/supervisor/audit-log/${auditId}`,{method:'DELETE'});toast('Audit event deleted.');await Promise.all([loadAuditLog(),loadBackups()]);}catch(error){toast(error.message,true);action.disabled=false;}return;}
+ if(action.dataset.action==='delete-backup'){const filename=action.dataset.filename;if(!filename||!await confirmAction('Delete database backup?',`Delete ${filename}?\n\nThis backup cannot be restored after deletion. Keep another safe backup before continuing.`))return;action.disabled=true;try{await api(`/api/admin/backups/${encodeURIComponent(filename)}`,{method:'DELETE'});toast('Backup deleted.');await Promise.all([loadAuditLog(),loadBackups()]);}catch(error){toast(error.message,true);action.disabled=false;}return;}
  if(action.dataset.action==='save-remark'){const input=$('[data-action="remark"]',card);saveRemark(card,input);return;}
  if(action.dataset.action==='reschedule'){const date=$('[data-new-date]',card).value;if(!date){toast(t('enterDate'),true);return;}const control=$('[data-action="status"]',card);const version=Number(control.dataset.version||0)+1;control.dataset.version=version;saveUpdate(card,{status:'Reschedule',appointment_date:date},'status',()=>{control.dataset.saved='Reschedule';if(Number(control.dataset.version)===version){control.value='Reschedule';$('[data-reschedule]',card).hidden=false;}},()=>{if(Number(control.dataset.version)===version){control.value=control.dataset.saved;$('[data-reschedule]',card).hidden=control.value!=='Reschedule';}});}
 });
@@ -139,12 +141,55 @@ $('#unlockForm').onsubmit=async event=>{event.preventDefault();$('#unlockError')
 $('#lockSupervisor').onclick=async()=>{try{await api('/api/supervisor/lock',{method:'POST'});state.unlocked=false;updateSession();}catch(error){toast(error.message,true);}};
 $('#changePinForm').onsubmit=async event=>{event.preventDefault();const form=event.currentTarget,button=$('button',form);button.disabled=true;$('#pinMessage').textContent=t('saving');try{await api('/api/supervisor/change-pin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(form)))});form.reset();state.unlocked=false;updateSession();$('#pinMessage').textContent=`${t('pinDone')} Sign in to Supervisor again.`;}catch(error){$('#pinMessage').textContent=error.message;}finally{button.disabled=false;}};
 $('#clearAllTasks').onclick=async()=>{if(!await confirmAction(t('confirmReset'),`${t('resetWarning')}\n\n${t('backup')}`,true))return;try{await api('/api/admin/tasks',{method:'DELETE'});toast(t('deleteDone'));await loadMeta();await loadSupervisor();}catch(error){toast(error.message,true);}};
-function chooseExcel(file){if(!file)return;if(!file.name.toLowerCase().endsWith('.xlsx')){toast(t('failed'),true);return;}state.file=file;$('#fileStatus').textContent=`${file.name} · ${(file.size/1024).toFixed(1)} KB`;$('#importButton').disabled=false;}
-$('#excelFile').onchange=event=>chooseExcel(event.target.files[0]);
-const dropZone=$('.drop-zone');for(const name of ['dragenter','dragover'])dropZone.addEventListener(name,event=>{event.preventDefault();dropZone.classList.add('dragging');});for(const name of ['dragleave','drop'])dropZone.addEventListener(name,event=>{event.preventDefault();dropZone.classList.remove('dragging');});dropZone.addEventListener('drop',event=>chooseExcel(event.dataTransfer.files[0]));
-$('#importButton').onclick=async()=>{if(!state.file)return;const button=$('#importButton');button.disabled=true;const form=new FormData();form.append('file',state.file);try{const result=await api('/api/import',{method:'POST',body:form});$('#fileStatus').textContent=`${t('importDone',{id:result.batch_id,added:result.inserted,updated:result.updated,skipped:result.skipped})} ${result.errors.join(' ')}`;await loadMeta();await loadSupervisor();}catch(error){toast(error.message,true);}finally{button.disabled=false;}};
+const cancelExcelSelection=document.createElement('button');
+cancelExcelSelection.type='button';cancelExcelSelection.className='secondary';
+cancelExcelSelection.textContent='Cancel selection';cancelExcelSelection.hidden=true;
+$('#importButton').insertAdjacentElement('afterend',cancelExcelSelection);
+cancelExcelSelection.onclick=()=>{
+  if(state.importing)return;
+  state.files=[];$('#excelFile').value='';$('#fileStatus').textContent='';
+  $('#importButton').disabled=true;$('#importButton').textContent='Import file';cancelExcelSelection.hidden=true;
+};
+function chooseExcel(files){
+  if(state.importing)return;
+  const selected=Array.from(files||[]); if(!selected.length)return;
+  if(selected.some(file=>!file.name.toLowerCase().endsWith('.xlsx')||file.size>10*1024*1024)){
+    state.files=[];$('#excelFile').value='';$('#importButton').disabled=true;cancelExcelSelection.hidden=true;
+    $('#fileStatus').textContent='Select .xlsx files no larger than 10 MB each.';return;
+  }
+  state.files=selected;
+  $('#fileStatus').textContent=`${selected.length} file(s) selected: ${selected.map(file=>file.name).join(', ')}`;
+  $('#importButton').disabled=false;$('#importButton').textContent='Import files';cancelExcelSelection.hidden=false;
+}
+$('#excelFile').multiple=true;
+$('#excelFile').onchange=event=>chooseExcel(event.target.files);
+const dropZone=$('.drop-zone');for(const name of ['dragenter','dragover'])dropZone.addEventListener(name,event=>{event.preventDefault();dropZone.classList.add('dragging');});for(const name of ['dragleave','drop'])dropZone.addEventListener(name,event=>{event.preventDefault();dropZone.classList.remove('dragging');});dropZone.addEventListener('drop',event=>chooseExcel(event.dataTransfer.files));
+$('#importButton').onclick=async()=>{
+  if(!state.files.length||state.importing)return;
+  state.importing=true;const button=$('#importButton'),input=$('#excelFile'),files=state.files.slice(),failed=[],results=[];
+  button.disabled=true;input.disabled=true;cancelExcelSelection.disabled=true;
+  try{
+    for(const [index,file] of files.entries()){
+      $('#fileStatus').textContent=`Importing ${index+1} of ${files.length}: ${file.name}…`;
+      const form=new FormData();form.append('file',file);
+      try{const result=await api('/api/import',{method:'POST',body:form});results.push(`${file.name}: ${t('importDone',{id:result.batch_id,added:result.inserted,updated:result.updated,skipped:result.skipped})}${result.errors.length?' '+result.errors.join(' '):''}`);}
+      catch(error){failed.push(file);results.push(`${file.name}: Failed — ${error.message}`);}
+    }
+    state.files=failed;input.value='';
+    $('#fileStatus').textContent=results.join('\n')+(failed.length?'\nRetry will only import failed files.':'');
+    try{await loadMeta();await loadSupervisor();}catch(error){toast(`Imports finished, but refreshing failed: ${error.message}`,true);}
+  }finally{state.importing=false;input.disabled=false;button.disabled=!state.files.length;button.textContent=state.files.length?'Retry failed files':'Import file';cancelExcelSelection.disabled=false;cancelExcelSelection.hidden=!state.files.length;}
+};
+function setTaskLayout(layout){
+  const list=layout==='list';$('#engineerTasks').classList.toggle('list-mode',list);
+  $('#cardsView').setAttribute('aria-pressed',String(!list));$('#listView').setAttribute('aria-pressed',String(list));
+  try{localStorage.setItem('b2u-task-layout',list?'list':'cards');}catch{}
+}
+$('#cardsView').onclick=()=>setTaskLayout('cards');$('#listView').onclick=()=>setTaskLayout('list');
+try{setTaskLayout(localStorage.getItem('b2u-task-layout'));}catch{setTaskLayout('cards');}
 window.addEventListener('offline',()=>{updateConnection();});window.addEventListener('online',()=>{updateConnection();toast(t('backOnline'));if(state.view==='engineer')loadEngineer();else loadSupervisor();});
 function resetStaffUI(){
+  state.files=[];$('#excelFile').value='';$('#importButton').disabled=true;$('#fileStatus').textContent='';cancelExcelSelection.hidden=true;
   state.staffAuthenticated=false;state.unlocked=false;state.meta=null;state.engineerTasks=[];state.supervisorTasks=[];state.selectedTask=null;state.summary=null;state.batches=[];state.view='engineer';engineerSequence++;state.request++;
   $('#portalMain').hidden=true;$('#portalNav').hidden=true;$('#staffLogout').hidden=true;$('#engineerView').hidden=false;$('#supervisorView').hidden=true;$('#engineerTab').setAttribute('aria-selected','true');$('#supervisorTab').setAttribute('aria-selected','false');$('#engineerTasks').innerHTML='';$('#taskRows').innerHTML='';$('#detailContent').innerHTML='';$('#summaryCards').innerHTML='';$('#batchRows').innerHTML='';$('#currentStaffId').textContent='—';
   try{for(let i=sessionStorage.length-1;i>=0;i--){const key=sessionStorage.key(i);if(key?.startsWith('b2u-'))sessionStorage.removeItem(key);}}catch{}
@@ -154,9 +199,21 @@ $('#staffLoginDialog').addEventListener('cancel',event=>event.preventDefault());
 async function setupStaff(){state.staffAuthenticated=true;const session=await api('/api/supervisor/session');state.unlocked=session.unlocked;updateSession();await loadMeta();$('#portalNav').hidden=false;$('#portalMain').hidden=false;$('#staffLogout').hidden=false;await loadEngineer();}
 $('#staffLoginForm').onsubmit=async event=>{event.preventDefault();const form=event.currentTarget,button=$('button[type="submit"]',form);button.disabled=true;$('#staffLoginError').textContent='';try{await api('/api/staff/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(form)))});await setupStaff();form.reset();$('#staffLoginDialog').close();}catch(error){$('#staffLoginError').textContent=error.message;}finally{button.disabled=false;}};
 $('#staffLogout').onclick=async()=>{try{await api('/api/staff/logout',{method:'POST'});resetStaffUI();showStaffLogin();}catch(error){toast(error.message,true);}};
-function renderAudit(events){$('#auditRows').innerHTML=events.map(event=>{const details=Object.entries(event.details||{}).map(([key,value])=>`${key}: ${typeof value==='object'?JSON.stringify(value):value}`).join(' · ');return `<tr><td>${esc(utcDateTime(event.occurred_at))}</td><td>${esc(event.actor)}</td><td>${esc(event.action)}</td><td>${esc(event.entity_type)}${event.entity_id?` #${esc(event.entity_id)}`:''}</td><td>${esc(details||'—')}</td></tr>`;}).join('');$('#auditEmpty').hidden=events.length>0;}
+const settingsLists={audit:{items:[],expanded:false},backups:{items:[],expanded:false}};
+function makeSeeMore(emptySelector,rowsId,onToggle){
+  const button=document.createElement('button');button.type='button';button.className='secondary compact';button.hidden=true;
+  button.setAttribute('aria-controls',rowsId);button.setAttribute('aria-expanded','false');
+  $(emptySelector).insertAdjacentElement('afterend',button);button.addEventListener('click',onToggle);return button;
+}
+const auditMore=makeSeeMore('#auditEmpty','auditRows',()=>{settingsLists.audit.expanded=!settingsLists.audit.expanded;renderAudit(settingsLists.audit.items);});
+const backupsMore=makeSeeMore('#backupEmpty','backupRows',()=>{settingsLists.backups.expanded=!settingsLists.backups.expanded;renderBackups(settingsLists.backups.items);});
+$('#auditRows').closest('table').querySelector('th').textContent='Time (MYT)';
+$('#auditRows').closest('table').querySelector('thead tr').insertAdjacentHTML('beforeend','<th>Actions</th>');
+function updateSeeMore(button,expanded,count){button.hidden=count<=5;button.textContent=expanded?'See less':`See more (${count-5} more)`;button.setAttribute('aria-expanded',String(expanded));}
+function renderAudit(events){settingsLists.audit.items=events;const visible=settingsLists.audit.expanded?events:events.slice(0,5);$('#auditRows').innerHTML=visible.map(event=>{const details=Object.entries(event.details||{}).map(([key,value])=>`${key}: ${typeof value==='object'?JSON.stringify(value):value}`).join(' · ');return `<tr><td>${esc(utcDateTime(event.occurred_at))}</td><td>${esc(event.actor)}</td><td>${esc(event.action)}</td><td>${esc(event.entity_type)}${event.entity_id?` #${esc(event.entity_id)}`:''}</td><td>${esc(details||'—')}</td><td><button type="button" class="danger-outline compact" data-action="delete-audit" data-id="${event.id}">Delete</button></td></tr>`;}).join('');$('#auditEmpty').hidden=events.length>0;updateSeeMore(auditMore,settingsLists.audit.expanded,events.length);}
 async function loadAuditLog(){const data=await api('/api/supervisor/audit-log?limit=100');renderAudit(data.events);}
-async function loadBackups(){const data=await api('/api/admin/backups');$('#backupRows').innerHTML=data.backups.map(backup=>`<tr><td>${esc(backup.filename)}</td><td>${esc(utcDateTime(backup.created_at))}</td><td>${(backup.size_bytes/1024).toFixed(1)} KB</td><td>${backup.valid?'Verified':'Invalid'}</td><td>${backup.valid?`<button type="button" class="danger-outline compact" data-action="restore-backup" data-filename="${esc(backup.filename)}">Restore</button>`:'—'}</td></tr>`).join('');$('#backupEmpty').hidden=data.backups.length>0;}
+function renderBackups(backups){settingsLists.backups.items=backups;const visible=settingsLists.backups.expanded?backups:backups.slice(0,5);$('#backupRows').innerHTML=visible.map(backup=>`<tr><td>${esc(backup.filename)}</td><td>${esc(utcDateTime(backup.created_at))}</td><td>${(backup.size_bytes/1024).toFixed(1)} KB</td><td>${backup.valid?'Verified':'Invalid'}</td><td><div class="button-row">${backup.valid?`<button type="button" class="secondary compact" data-action="restore-backup" data-filename="${esc(backup.filename)}">Restore</button>`:''}<button type="button" class="danger-outline compact" data-action="delete-backup" data-filename="${esc(backup.filename)}">Delete</button></div></td></tr>`).join('');$('#backupEmpty').hidden=backups.length>0;updateSeeMore(backupsMore,settingsLists.backups.expanded,backups.length);}
+async function loadBackups(){const data=await api('/api/admin/backups');renderBackups(data.backups);}
 async function loadStaffSettings(){try{const [credentials]=await Promise.all([api('/api/supervisor/staff-credentials'),loadAuditLog(),loadBackups()]);$('#currentStaffId').textContent=credentials.staff_id;}catch(error){toast(error.message,true);}}
 $('#refreshAudit').onclick=()=>loadAuditLog().catch(error=>toast(error.message,true));
 $('#refreshBackups').onclick=()=>loadBackups().catch(error=>toast(error.message,true));

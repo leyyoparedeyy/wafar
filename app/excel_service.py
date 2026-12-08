@@ -29,6 +29,14 @@ FIELD_MAP = {
     "STATUS": "status",
 }
 
+# Common labels used in the original deployment spreadsheet. Export always
+# retains the canonical 12-column format.
+HEADER_ALIASES = {
+    "contact number": "Contact numb",
+    "last-logged-on-user": "Last-Logged-On",
+    "date appointment": "DATE APP",
+}
+
 
 def _text(value) -> str:
     if value is None:
@@ -55,12 +63,27 @@ def _find_existing(db: sqlite3.Connection, hostname: str, serial: str):
 
 def import_workbook(db: sqlite3.Connection, file_obj: BinaryIO, filename: str) -> dict:
     workbook = load_workbook(file_obj, data_only=True, read_only=True)
-    sheet = workbook.active
+    # Workbooks may open on an inventory worksheet with thousands of unrelated
+    # rows. Prefer the explicit appointment sheet when one is supplied.
+    appointment_sheets = [sheet for sheet in workbook.worksheets if sheet.title.strip().casefold() == "appointment"]
+    if len(appointment_sheets) > 1:
+        raise ValueError("More than one APPOINTMENT worksheet was found. Please keep only one.")
+    sheet = appointment_sheets[0] if appointment_sheets else workbook.active
     headers = [_text(cell.value) for cell in next(sheet.iter_rows(min_row=1, max_row=1))]
-    if headers != EXCEL_COLUMNS:
-        raise ValueError(
-            "Invalid Excel columns. Expected exactly: " + ", ".join(EXCEL_COLUMNS)
-        )
+    while headers and not headers[-1]:
+        headers.pop()
+    canonical_by_name = {column.casefold(): column for column in EXCEL_COLUMNS}
+    headers = [HEADER_ALIASES.get(header.casefold(), canonical_by_name.get(header.casefold(), header)) for header in headers]
+    positions = {}
+    for index, header in enumerate(headers):
+        if header in EXCEL_COLUMNS:
+            if header in positions:
+                raise ValueError(f"Duplicate Excel column: {header}. Please keep only one of each required column.")
+            positions[header] = index
+    missing = [column for column in EXCEL_COLUMNS[:-1] if column not in positions]
+    if missing:
+        raise ValueError("Missing Excel columns: " + ", ".join(missing) + ". STATUS is optional. Please check the header row.")
+    has_status = "STATUS" in positions
 
     batch_cursor = db.execute(
         """
@@ -75,12 +98,17 @@ def import_workbook(db: sqlite3.Connection, file_obj: BinaryIO, filename: str) -
     errors: list[str] = []
     current_year = date.today().year
     seen_serials: set[str] = set()
-    for row_number, cells in enumerate(sheet.iter_rows(min_row=2, max_col=12, values_only=True), start=2):
-        if not any(value not in (None, "") for value in cells):
-            skipped += 1
+    for row_number, cells in enumerate(sheet.iter_rows(min_row=2, max_col=len(headers), values_only=True), start=2):
+        if not any(cells[index] not in (None, "") for index in positions.values()):
+            # Blank formatted rows are not failed client records.
             continue
-        raw = dict(zip(EXCEL_COLUMNS, cells))
+        raw = {column: cells[positions[column]] if column in positions else None for column in EXCEL_COLUMNS}
         record = {FIELD_MAP[column]: _text(raw[column]) for column in EXCEL_COLUMNS}
+        # A repeated placeholder is not a device identity and must never match
+        # or conflict with another device's serial number.
+        serial_unknown = record["serial_number"].casefold() == "unknown"
+        if serial_unknown:
+            record["serial_number"] = ""
         try:
             record["appointment_date"] = normalize_date(raw["DATE APP"], default_year=current_year)
         except ValueError as exc:
@@ -113,11 +141,13 @@ def import_workbook(db: sqlite3.Connection, file_obj: BinaryIO, filename: str) -
                     "last_logged_on", "os_name", "serial_number", "hw_model",
                 )
             }
+            if serial_unknown and existing["serial_number"]:
+                values["serial_number"] = existing["serial_number"]
             if not existing["date_web_modified"]:
                 values["appointment_date"] = record["appointment_date"]
             if not existing["remark_web_modified"]:
                 values["remark"] = record["remark"]
-            if not existing["status_web_modified"]:
+            if has_status and not existing["status_web_modified"]:
                 values["status"] = record["status"] or "Pending"
             assignments = ", ".join(f"{key} = ?" for key in values)
             db.execute(
