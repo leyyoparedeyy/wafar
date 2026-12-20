@@ -117,20 +117,23 @@ Place the company logo at `static/beyond2u-logo.png` or `static/beyond2u-logo.jp
 
 ## Excel rules
 
-Uploads must be readable `.xlsx` files no larger than 10 MB. Non-empty serial numbers must be unique, ignoring case and surrounding spaces; duplicate serials in an import are rejected without applying that import.
+Uploads must be readable `.xlsx` files no larger than 10 MB. Non-empty serial numbers must be unique, ignoring case and surrounding spaces. Conflicting or ambiguous rows are skipped and listed for review; other safe rows are imported.
 
-The first worksheet must have these columns in this exact order:
+The export always uses these 12 columns in this exact order:
 
 ```text
 ENGINEER, Hostname, Name, Contact numb, Location, Last-Logged-On,
 OS-Name, Serial-Number, Hw-Model, DATE APP, REMARK, STATUS
 ```
 
-- Existing records match by `Hostname` (case-insensitive), falling back to `Serial-Number`.
+- Imports read recognised headers in any order across visible task sheets. Known inventory, migration, updates and issue sheets are ignored. Common aliases such as `Contact number`, `Location emailed from user`, and `DATE APPOINTMENT` are supported.
+- Rows need a `Hostname`, a real `Serial-Number`, or both `Name` and `Contact number`. Missing optional columns are left blank for new tasks and do not erase existing fields. Unrecognised headers cannot be mapped automatically.
+- Existing records match by `Hostname` (case-insensitive), falling back to `Serial-Number`. Rows with neither use name and phone only against records that also have no device identifier. Ambiguous matches are skipped and reported for review rather than merged.
 - New rows always start with `Pending`, even if the source sheet has another status.
 - Imported client and device fields are refreshed on later imports.
 - `STATUS`, `REMARK`, and `DATE APP` are refreshed only until that field is edited in the Beyond2U portal. Later imports preserve web-edited values.
 - Yearless values such as `3-Dec` use the current calendar year. Excel date cells and common ISO/numeric formats are accepted.
+- If a date cannot be understood, the row is imported with no date (or keeps its previous date) and a warning is shown. Review and set the date manually before filtering by day.
 - Exported dates use ISO `YYYY-MM-DD` to avoid ambiguous day/month ordering.
 
 ## Test adding clients by Excel re-import
@@ -172,6 +175,24 @@ Supervisor → **Settings** shows the 100 most recent audit events and database 
 ```
 
 ## Local data
+
+### Task files
+
+Open a task's details to upload and download multiple reports. Signed-in staff
+and unlocked Supervisors can view task attachments. Supported extensions are
+PDF, JPG, JPEG, PNG, DOC, DOCX, XLS and XLSX. Each file is limited to 10 MB;
+each upload accepts up to 10 files and 25 MB in total. Files are downloaded as
+attachments, not served publicly. The portal checks extensions and size but does
+not scan for malware; only open files from trusted staff.
+Staff can clear an unuploaded selection or delete an uploaded file after a
+confirmation. Any signed-in staff member can delete any task file because the
+portal uses a shared staff account; a database backup is made before deletion.
+
+Files are stored inside SQLite and included in database backups and restores.
+Deleting a task or its import batch also removes its files from the live database;
+the existing safety backup retains them. This increases database/backup sizes.
+Shared staff accounts do not identify the individual uploader. These changes
+apply to the local FastAPI portal, not the unfinished Netlify prototype.
 
 Before a batch deletion, individual task deletion, full reset, or restore, a timestamped SQLite backup is created in the project’s `backups/` directory. If backup creation fails, the destructive action is stopped. Backups contain client data and credential hashes, so keep them protected.
 

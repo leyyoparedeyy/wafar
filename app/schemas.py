@@ -32,8 +32,8 @@ class TaskCreate(BaseModel):
 
     @model_validator(mode="after")
     def has_identifier(self):
-        if not self.hostname and not self.serial_number:
-            raise ValueError("Hostname or Serial-Number is required")
+        if not self.hostname and not self.serial_number and not (self.client_name and any(ch.isdigit() for ch in self.contact_number)):
+            raise ValueError("Provide Hostname, Serial-Number, or both Name and Contact number")
         return self
 
 

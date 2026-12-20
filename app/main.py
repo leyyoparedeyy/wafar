@@ -11,6 +11,7 @@ from pathlib import Path
 import sqlite3
 from io import BytesIO
 from zipfile import BadZipFile
+from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
@@ -381,6 +382,80 @@ def list_tasks(
         ).fetchall()
         tasks = [task_to_dict(db, row) for row in rows]
     return {"tasks": tasks, "count": len(tasks)}
+
+
+ATTACHMENT_EXTENSIONS = {'.pdf', '.jpg', '.jpeg', '.png', '.doc', '.docx', '.xls', '.xlsx'}
+ATTACHMENT_MAX_FILE = 10 * 1024 * 1024
+ATTACHMENT_MAX_TOTAL = 25 * 1024 * 1024
+
+
+@app.get('/api/tasks/{task_id}/attachments')
+def list_task_attachments(task_id: int, _staff: None = Depends(require_staff)) -> dict:
+    with db_session(DATABASE_PATH) as db:
+        if not db.execute('SELECT 1 FROM tasks WHERE id=?', (task_id,)).fetchone():
+            raise HTTPException(status_code=404, detail='Task not found')
+        rows = db.execute('SELECT id, filename, size_bytes, uploaded_at FROM task_attachments WHERE task_id=? ORDER BY id DESC', (task_id,)).fetchall()
+    return {'attachments': [dict(row) for row in rows]}
+
+
+@app.post('/api/tasks/{task_id}/attachments', status_code=201)
+def upload_task_attachments(task_id: int, files: list[UploadFile] = File(...), _staff: None = Depends(require_staff)) -> dict:
+    if not 1 <= len(files) <= 10:
+        raise HTTPException(status_code=400, detail='Choose between 1 and 10 files per upload.')
+    prepared = []
+    total = 0
+    for upload in files:
+        filename = (upload.filename or '').replace('\\', '/').split('/')[-1].strip()
+        if not filename or len(filename) > 180 or any(ord(char) < 32 or ord(char) == 127 for char in filename):
+            raise HTTPException(status_code=400, detail='Invalid file name.')
+        if Path(filename).suffix.lower() not in ATTACHMENT_EXTENSIONS:
+            raise HTTPException(status_code=400, detail='Allowed files: PDF, JPG, PNG, DOC, DOCX, XLS, XLSX.')
+        content = upload.file.read(ATTACHMENT_MAX_FILE + 1)
+        if len(content) > ATTACHMENT_MAX_FILE:
+            raise HTTPException(status_code=413, detail='Each file must be 10 MB or smaller.')
+        if not content:
+            raise HTTPException(status_code=400, detail='Empty files cannot be uploaded.')
+        total += len(content)
+        if total > ATTACHMENT_MAX_TOTAL:
+            raise HTTPException(status_code=413, detail='Files must total 25 MB or less per upload.')
+        prepared.append((filename, content))
+    with db_session(DATABASE_PATH) as db:
+        if not db.execute('SELECT 1 FROM tasks WHERE id=?', (task_id,)).fetchone():
+            raise HTTPException(status_code=404, detail='Task not found')
+        now = utc_now()
+        db.executemany('INSERT INTO task_attachments(task_id,filename,size_bytes,uploaded_at,content) VALUES(?,?,?,?,?)',
+                       [(task_id, name, len(content), now, content) for name, content in prepared])
+        _audit(db, 'task.attachments.uploaded', 'task', task_id, {'count': len(prepared)})
+    return {'message': 'Files uploaded.', 'count': len(prepared)}
+
+
+@app.get('/api/tasks/{task_id}/attachments/{attachment_id}')
+def download_task_attachment(task_id: int, attachment_id: int, _staff: None = Depends(require_staff)) -> Response:
+    with db_session(DATABASE_PATH) as db:
+        row = db.execute('SELECT filename,content FROM task_attachments WHERE id=? AND task_id=?', (attachment_id, task_id)).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail='File not found')
+    return Response(content=row['content'], media_type='application/octet-stream', headers={
+        'Content-Disposition': "attachment; filename*=UTF-8''" + quote(row['filename'], safe=''),
+        'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store',
+    })
+
+
+@app.delete('/api/tasks/{task_id}/attachments/{attachment_id}')
+def delete_task_attachment(task_id: int, attachment_id: int, _staff: None = Depends(require_staff)) -> dict:
+    with db_session(DATABASE_PATH) as db:
+        if not db.execute('SELECT 1 FROM task_attachments WHERE id=? AND task_id=?', (attachment_id, task_id)).fetchone():
+            raise HTTPException(status_code=404, detail='File not found')
+    try:
+        backup_database(DATABASE_PATH)
+    except (OSError, sqlite3.Error) as exc:
+        raise HTTPException(status_code=500, detail='Could not create a backup; the file was not deleted.') from exc
+    with db_session(DATABASE_PATH) as db:
+        deleted = db.execute('DELETE FROM task_attachments WHERE id=? AND task_id=?', (attachment_id, task_id)).rowcount
+        if not deleted:
+            raise HTTPException(status_code=404, detail='File not found')
+        _audit(db, 'task.attachment.deleted', 'task', task_id, {'attachment_id': attachment_id})
+    return {'message': 'File deleted. A database backup was created.'}
 
 
 @app.get("/api/summary")

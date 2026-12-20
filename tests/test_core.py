@@ -24,6 +24,78 @@ def staff_sign_in(client, staff_id='Beyond2026', password='Beyond@123'):
     return client.post('/api/staff/login', json={'staff_id': staff_id, 'password': password})
 
 
+def test_delete_task_attachment_requires_staff_and_saves_backup(tmp_path, monkeypatch):
+    from contextlib import closing
+    api_db = tmp_path / 'data' / 'files.db'
+    monkeypatch.setattr(main_module, 'DATABASE_PATH', api_db)
+    with TestClient(main_module.app) as client:
+        assert client.delete('/api/tasks/1/attachments/1').status_code == 401
+        assert staff_sign_in(client).status_code == 200
+        assert client.post('/api/supervisor/unlock', json={'pin': '1234'}).status_code == 200
+        task_id = client.post('/api/tasks', json={'engineer':'ALI','hostname':'PC-1','client_name':'Demo','appointment_date':'2026-12-20'}).json()['task']['id']
+        assert client.post(f'/api/tasks/{task_id}/attachments', files=[('files', ('file.pdf', b'file contents', 'application/pdf'))]).status_code == 201
+        file_id = client.get(f'/api/tasks/{task_id}/attachments').json()['attachments'][0]['id']
+        assert client.delete(f'/api/tasks/999/attachments/{file_id}').status_code == 404
+        original_backup = main_module.backup_database
+        def fail_backup(_path):
+            raise OSError('disk unavailable')
+        monkeypatch.setattr(main_module, 'backup_database', fail_backup)
+        assert client.delete(f'/api/tasks/{task_id}/attachments/{file_id}').status_code == 500
+        assert len(client.get(f'/api/tasks/{task_id}/attachments').json()['attachments']) == 1
+        monkeypatch.setattr(main_module, 'backup_database', original_backup)
+        assert client.post('/api/supervisor/lock').status_code == 200
+        assert client.delete(f'/api/tasks/{task_id}/attachments/{file_id}').status_code == 200
+        assert client.get(f'/api/tasks/{task_id}/attachments').json()['attachments'] == []
+        assert client.get(f'/api/tasks/{task_id}/attachments/{file_id}').status_code == 404
+        with closing(connect(next((tmp_path / 'backups').glob('*.db')))) as db:
+            assert db.execute('SELECT content FROM task_attachments WHERE id=?', (file_id,)).fetchone()[0] == b'file contents'
+        with closing(connect(api_db)) as db:
+            assert db.execute("SELECT count(*) FROM audit_log WHERE action='task.attachment.deleted'").fetchone()[0] == 1
+
+
+def test_task_attachments_access_multiple_files_and_backup(tmp_path, monkeypatch):
+    from contextlib import closing
+    api_db = tmp_path / 'data' / 'reports.db'
+    monkeypatch.setattr(main_module, 'DATABASE_PATH', api_db)
+    with TestClient(main_module.app) as client:
+        assert client.get('/api/tasks/1/attachments').status_code == 401
+        assert client.post('/api/tasks/1/attachments', files=[('files', ('report.pdf', b'example', 'application/pdf'))]).status_code == 401
+        assert staff_sign_in(client).status_code == 200
+        assert client.post('/api/supervisor/unlock', json={'pin':'1234'}).status_code == 200
+        task = client.post('/api/tasks', json={'engineer':'ALI','hostname':'PC-1','client_name':'Demo','appointment_date':'2026-12-20'}).json()['task']
+        task_id = task['id']
+        upload = client.post(f'/api/tasks/{task_id}/attachments', files=[
+            ('files', ('service.pdf', b'pdf bytes', 'application/pdf')),
+            ('files', ('photo.jpg', b'image bytes', 'image/jpeg')),
+        ])
+        assert upload.status_code == 201 and upload.json()['count'] == 2
+        tasks = client.get('/api/tasks').json()['tasks']
+        assert next(item for item in tasks if item['id'] == task_id)['attachment_count'] == 2
+        updated = client.patch(f'/api/tasks/{task_id}', json={'checklist': {'client_contacted': True}}).json()['task']
+        assert updated['attachment_count'] == 2
+        assert next(item for item in updated['checklist'] if item['key'] == 'client_contacted')['checked'] is True
+        files = client.get(f'/api/tasks/{task_id}/attachments').json()['attachments']
+        assert {item['filename'] for item in files} == {'service.pdf', 'photo.jpg'}
+        pdf = next(item for item in files if item['filename'] == 'service.pdf')
+        download = client.get(f"/api/tasks/{task_id}/attachments/{pdf['id']}")
+        assert download.content == b'pdf bytes'
+        assert download.headers['content-disposition'].startswith('attachment;')
+        assert download.headers['x-content-type-options'] == 'nosniff'
+        assert client.get(f"/api/tasks/999/attachments/{pdf['id']}").status_code == 404
+        assert client.post(f'/api/tasks/{task_id}/attachments', files=[('files', ('malware.exe', b'x', 'application/octet-stream'))]).status_code == 400
+        assert client.post(f'/api/tasks/{task_id}/attachments', files=[('files', ('large.pdf', b'x' * (10 * 1024 * 1024 + 1), 'application/pdf'))]).status_code == 413
+        assert len(client.get(f'/api/tasks/{task_id}/attachments').json()['attachments']) == 2
+        assert client.post('/api/supervisor/lock').status_code == 200
+        assert client.get(f'/api/tasks/{task_id}/attachments').status_code == 200
+        assert client.post('/api/supervisor/unlock', json={'pin':'1234'}).status_code == 200
+        assert client.delete(f'/api/admin/tasks/{task_id}').status_code == 200
+        backup = next((tmp_path / 'backups').glob('*.db'))
+        with closing(connect(backup)) as db:
+            assert db.execute('SELECT count(*) FROM task_attachments WHERE task_id=?', (task_id,)).fetchone()[0] == 2
+        with closing(connect(api_db)) as db:
+            assert db.execute('SELECT count(*) FROM task_attachments WHERE task_id=?', (task_id,)).fetchone()[0] == 0
+
+
 @pytest.fixture(autouse=True)
 def sample_workbook_if_missing(tmp_path, monkeypatch):
     workbook = Workbook()
@@ -141,6 +213,143 @@ def test_import_reordered_headers_and_extra_columns(tmp_path):
         assert import_workbook(db, contents, "demo.xlsx")["inserted"] == 1
         row = db.execute("SELECT * FROM tasks").fetchone()
         assert (row["hostname"], row["client_name"], row["status"]) == ("PC-1", "Client", "Pending")
+
+
+def test_import_location_alias_without_remark_preserves_existing_remark(tmp_path):
+    db_path = tmp_path / 'test.db'
+    init_db(db_path)
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.append(EXCEL_COLUMNS)
+    sheet.append(['ALI', 'PC-1', 'Client', '', 'Old', '', '', 'SERIAL-1', '', '2026-12-09', 'Keep this', 'Pending'])
+    data = BytesIO()
+    workbook.save(data)
+    data.seek(0)
+    with connect(db_path) as db:
+        assert import_workbook(db, data, 'first.xlsx')['inserted'] == 1
+        sheet.delete_cols(11)
+        sheet.cell(1, 5, 'Location emailed from user')
+        sheet.cell(2, 5, 'New location')
+        data = BytesIO()
+        workbook.save(data)
+        data.seek(0)
+        assert import_workbook(db, data, 'second.xlsx')['updated'] == 1
+        task = db.execute('SELECT location, remark FROM tasks').fetchone()
+        assert (task['location'], task['remark']) == ('New location', 'Keep this')
+
+
+def test_import_all_task_sheets_and_reimport_name_phone_without_erasing_fields(tmp_path):
+    db_path = tmp_path / 'test.db'
+    init_db(db_path)
+    book = Workbook()
+    book.active.title = 'CRYSTAL PLAZA'
+    for index, title in enumerate(('CRYSTAL PLAZA', 'CENTRE', 'BANGI', 'BRANCH')):
+        sheet = book[title] if index == 0 else book.create_sheet(title)
+        sheet.append(['ENGINEER', 'Name', 'Contact number', 'Location emailed from user'])
+        sheet.append(['ALI', f'Client {index}', f'012345600{index}', title])
+    inventory = book.create_sheet('MIGRATION')
+    inventory.append(EXCEL_COLUMNS)
+    inventory.append(['ALI', 'IGNORE-PC', 'Not a task', '', '', '', '', 'IGNORE-1', '', '', '', ''])
+    data = BytesIO()
+    book.save(data)
+    data.seek(0)
+    with connect(db_path) as db:
+        first = import_workbook(db, data, 'multi.xlsx')
+        assert (first['inserted'], first['updated'], first['skipped']) == (4, 0, 0)
+        task = db.execute("SELECT * FROM tasks WHERE client_name='Client 0'").fetchone()
+        db.execute("UPDATE tasks SET remark='Saved', status='Completed', appointment_date='2026-12-20', status_web_modified=1, remark_web_modified=1, date_web_modified=1 WHERE id=?", (task['id'],))
+        db.execute("UPDATE task_checklist SET checked=1 WHERE task_id=? AND item_key='completed'", (task['id'],))
+        data.seek(0)
+        second = import_workbook(db, data, 'multi.xlsx')
+        assert (second['inserted'], second['updated']) == (0, 4)
+        result = db.execute('SELECT * FROM tasks WHERE id=?', (task['id'],)).fetchone()
+        assert (result['remark'], result['status'], result['appointment_date']) == ('Saved', 'Completed', '2026-12-20')
+        assert db.execute("SELECT checked FROM task_checklist WHERE task_id=? AND item_key='completed'", (task['id'],)).fetchone()[0] == 1
+
+
+def test_cross_sheet_serial_conflict_is_reported_without_overwriting(tmp_path):
+    db_path = tmp_path / 'test.db'
+    init_db(db_path)
+    book = Workbook()
+    first = book.active
+    first.title = 'BANGI'
+    first.append(['ENGINEER', 'Hostname', 'Serial-Number'])
+    first.append(['ALI', 'PC-1', 'SERIAL-1'])
+    second = book.create_sheet('CENTRE')
+    second.append(['ENGINEER', 'Hostname', 'Serial-Number'])
+    second.append(['ALI', 'PC-2', 'SERIAL-1'])
+    data = BytesIO()
+    book.save(data)
+    data.seek(0)
+    with connect(db_path) as db:
+        result = import_workbook(db, data, 'conflict.xlsx')
+        assert (result['inserted'], result['skipped']) == (1, 1)
+        assert 'conflicts' in result['errors'][0]
+        assert db.execute('SELECT hostname FROM tasks').fetchone()[0] == 'PC-1'
+
+
+def test_problem_rows_do_not_block_safe_rows_or_erase_existing_date(tmp_path):
+    db_path = tmp_path / 'test.db'
+    init_db(db_path)
+    book = Workbook()
+    sheet = book.active
+    sheet.title = 'CENTRE'
+    sheet.append(['ENGINEER', 'Hostname', 'Name', 'Serial-Number', 'DATE APP'])
+    sheet.append(['ALI', 'PC-1', 'First', 'SERIAL-1', '2026-12-20'])
+    sheet.append(['ALI', 'PC-2', 'Conflicting', 'SERIAL-1', '2026-12-21'])
+    sheet.append(['ALI', 'PC-3', 'Safe', 'SERIAL-3', 'TBC'])
+    sheet.append(['ALI', 'PC-4', 'Safe too', 'SERIAL-4', '2026-12-22'])
+    data = BytesIO()
+    book.save(data)
+    data.seek(0)
+    with connect(db_path) as db:
+        first = import_workbook(db, data, 'mixed.xlsx')
+        assert (first['inserted'], first['updated'], first['skipped']) == (3, 0, 1)
+        assert 'CENTRE row 3' in first['errors'][0] and 'CENTRE row 2' in first['errors'][0]
+        assert any('CENTRE row 4' in warning and 'TBC' in warning for warning in first['warnings'])
+        assert db.execute("SELECT appointment_date FROM tasks WHERE hostname='PC-3'").fetchone()[0] is None
+        db.execute("UPDATE tasks SET appointment_date='2026-12-28' WHERE hostname='PC-3'")
+        data.seek(0)
+        second = import_workbook(db, data, 'mixed.xlsx')
+        assert (second['inserted'], second['updated'], second['skipped']) == (0, 3, 1)
+        assert db.execute("SELECT appointment_date FROM tasks WHERE hostname='PC-3'").fetchone()[0] == '2026-12-28'
+
+
+def test_ambiguous_name_phone_existing_records_are_skipped(tmp_path):
+    db_path = tmp_path / 'test.db'
+    init_db(db_path)
+    book = Workbook()
+    book.active.append(['Name', 'Contact number'])
+    book.active.append(['Same Person', '0123456789'])
+    data = BytesIO()
+    book.save(data)
+    data.seek(0)
+    with connect(db_path) as db:
+        first = import_workbook(db, data, 'first.xlsx')
+        row = db.execute('SELECT * FROM tasks').fetchone()
+        db.execute("INSERT INTO tasks(client_name,contact_number,created_at,updated_at) VALUES(?,?,?,?)", (row['client_name'], row['contact_number'], row['created_at'], row['updated_at']))
+        data.seek(0)
+        result = import_workbook(db, data, 'second.xlsx')
+        assert first['inserted'] == 1
+        assert (result['inserted'], result['updated'], result['skipped']) == (0, 0, 1)
+        assert 'ambiguous' in result['errors'][0]
+
+
+def test_supervisor_can_edit_task_with_only_name_and_phone(tmp_path, monkeypatch):
+    api_db = tmp_path / 'data' / 'phone-only.db'
+    monkeypatch.setattr(main_module, 'DATABASE_PATH', api_db)
+    with TestClient(main_module.app) as client:
+        assert staff_sign_in(client).status_code == 200
+        assert client.post('/api/supervisor/unlock', json={'pin': '1234'}).status_code == 200
+        payload = {'engineer': 'ALI', 'client_name': 'Demo Client', 'contact_number': '0123456789', 'appointment_date': '2026-12-20'}
+        created = client.post('/api/tasks', json=payload)
+        assert created.status_code == 201
+        payload['remark'] = 'Updated'
+        edited = client.put(f"/api/admin/tasks/{created.json()['task']['id']}", json=payload)
+        assert edited.status_code == 200
+        assert edited.json()['task']['remark'] == 'Updated'
+        payload['contact_number'] = ''
+        assert client.post('/api/tasks', json=payload).status_code == 422
 
 
 def test_import_unknown_serial_is_not_a_duplicate_or_overwrite(tmp_path):
@@ -385,14 +594,16 @@ def test_security_upload_serial_and_backup(tmp_path, monkeypatch):
         content = BytesIO()
         workbook.save(content)
         content.seek(0)
-        rejected = client.post('/api/import', files={'file': ('duplicate.xlsx', content, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')})
-        assert rejected.status_code == 400 and 'Serial-Number' in rejected.json()['detail']
-        assert client.get('/api/tasks').json()['count'] == 1
+        imported = client.post('/api/import', files={'file': ('duplicate.xlsx', content, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')})
+        assert imported.status_code == 200
+        assert (imported.json()['inserted'], imported.json()['skipped']) == (100, 1)
+        assert any('already belongs' in error for error in imported.json()['errors'])
+        assert client.get('/api/tasks').json()['count'] == 101
         assert client.delete('/api/admin/tasks').status_code == 200
         backups = list((tmp_path / 'backups').glob('*.db'))
         assert len(backups) == 1
         with connect(backups[0]) as db:
-            assert db.execute('SELECT COUNT(*) FROM tasks').fetchone()[0] == 1
+            assert db.execute('SELECT COUNT(*) FROM tasks').fetchone()[0] == 101
 
 
 def test_read_only_get_and_supervisor_single_task_actions(tmp_path, monkeypatch):

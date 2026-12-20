@@ -87,6 +87,17 @@ def init_db(path: Path | str = DATABASE_PATH) -> None:
                 updated_at TEXT NOT NULL,
                 PRIMARY KEY (task_id, item_key)
             );
+            -- Store reports in SQLite so task deletion and database backups
+            -- include the same attachment data atomically.
+            CREATE TABLE IF NOT EXISTS task_attachments (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                task_id INTEGER NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+                filename TEXT NOT NULL,
+                size_bytes INTEGER NOT NULL,
+                uploaded_at TEXT NOT NULL,
+                content BLOB NOT NULL
+            );
+            CREATE INDEX IF NOT EXISTS idx_task_attachments_task ON task_attachments(task_id);
             CREATE TABLE IF NOT EXISTS app_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
             CREATE TABLE IF NOT EXISTS auth_attempts (
                 attempt_key TEXT PRIMARY KEY,
@@ -301,5 +312,8 @@ def task_to_dict(db: sqlite3.Connection, row: sqlite3.Row) -> dict:
         {"key": item["key"], "label": item["label"], "checked": bool(item["checked"])}
         for item in checklist
     ]
+    result["attachment_count"] = db.execute(
+        "SELECT COUNT(*) FROM task_attachments WHERE task_id=?", (row["id"],)
+    ).fetchone()[0]
     return result
 
