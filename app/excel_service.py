@@ -96,14 +96,34 @@ def _sheet_positions(sheet):
     first = next(sheet.iter_rows(min_row=1, max_row=1, values_only=True), ())
     canonical = {column.casefold(): column for column in EXCEL_COLUMNS}
     positions = {}
+    location_columns = []
     for index, cell in enumerate(first):
         header = _text(cell).casefold()
         column = HEADER_ALIASES.get(header, canonical.get(header))
         if column:
+            if column == "Location":
+                location_columns.append(index)
+                positions.setdefault(column, index)
+                continue
             if column in positions:
                 raise ValueError(f"Sheet '{sheet.title}': duplicate column {column}")
             positions[column] = index
-    return positions
+    return positions, location_columns
+
+
+def _combined_location(cells, indices):
+    """Retain distinct location values, without repeating matching text."""
+    values = []
+    for index in indices:
+        value = _text(cells[index])
+        if not value:
+            continue
+        folded = value.casefold()
+        if any(folded in existing.casefold() for existing in values):
+            continue
+        values = [existing for existing in values if existing.casefold() not in folded]
+        values.append(value)
+    return "; ".join(values)
 
 
 def import_workbook(db: sqlite3.Connection, file_obj: BinaryIO, filename: str) -> dict:
@@ -116,11 +136,11 @@ def import_workbook(db: sqlite3.Connection, file_obj: BinaryIO, filename: str) -
     for sheet in workbook.worksheets:
         if sheet.title.strip().casefold() in ignored or sheet.sheet_state != "visible":
             continue
-        positions = _sheet_positions(sheet)
+        positions, location_columns = _sheet_positions(sheet)
         identity = ("Name" in positions and "Contact numb" in positions) or "Hostname" in positions or "Serial-Number" in positions
         context = any(column in positions for column in ("ENGINEER", "DATE APP", "Location"))
         if identity and (context or ("Name" in positions and "Contact numb" in positions)):
-            sheets.append((sheet, positions))
+            sheets.append((sheet, positions, location_columns))
     if not sheets:
         raise ValueError("No appointment sheet found. Use recognised headers such as Name and Contact number, or Hostname or Serial-Number, plus ENGINEER, DATE APP or Location.")
 
@@ -140,18 +160,23 @@ def import_workbook(db: sqlite3.Connection, file_obj: BinaryIO, filename: str) -
     seen_serials: dict[str, tuple[str, str, int]] = {}
     seen_hosts: dict[str, tuple[str, str, int]] = {}
     seen_people: set[tuple[str, str]] = set()
-    for sheet, positions in sheets:
+    for sheet, positions, location_columns in sheets:
       has_status = "STATUS" in positions
       header_cells = next(sheet.iter_rows(min_row=1, max_row=1, values_only=True), ())
-      unknown = [_text(value) for index, value in enumerate(header_cells) if _text(value) and index not in positions.values()]
+      recognised = set(positions.values()) | set(location_columns)
+      unknown = [_text(value) for index, value in enumerate(header_cells) if _text(value) and index not in recognised]
       if unknown:
           warnings.append(f"{sheet.title}: unrecognised columns not imported: {', '.join(unknown)}")
-      for row_number, cells in enumerate(sheet.iter_rows(min_row=2, max_col=max(positions.values()) + 1, values_only=True), start=2):
-        if not any(cells[index] not in (None, "") for index in positions.values()):
+      if len(location_columns) > 1:
+          warnings.append(f"{sheet.title}: multiple Location columns combined; please review the resulting addresses")
+      for row_number, cells in enumerate(sheet.iter_rows(min_row=2, max_col=max(recognised) + 1, values_only=True), start=2):
+        if not any(cells[index] not in (None, "") for index in recognised):
             # Blank formatted rows are not failed client records.
             continue
         raw = {column: cells[positions[column]] if column in positions else None for column in EXCEL_COLUMNS}
         record = {FIELD_MAP[column]: _text(raw[column]) for column in EXCEL_COLUMNS}
+        if location_columns:
+            record["location"] = _combined_location(cells, location_columns)
         # A repeated placeholder is not a device identity and must never match
         # or conflict with another device's serial number.
         serial_unknown = record["serial_number"].casefold() == "unknown"
@@ -269,7 +294,7 @@ def import_workbook(db: sqlite3.Connection, file_obj: BinaryIO, filename: str) -
         "skipped": skipped,
         "errors": errors,
         "warnings": warnings,
-        "sheets": [sheet.title for sheet, _ in sheets],
+        "sheets": [sheet.title for sheet, _, _ in sheets],
     }
 
 

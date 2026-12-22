@@ -238,6 +238,27 @@ def test_import_location_alias_without_remark_preserves_existing_remark(tmp_path
         assert (task['location'], task['remark']) == ('New location', 'Keep this')
 
 
+def test_multiple_location_columns_preserve_both_and_accept_missing_values(tmp_path):
+    db_path = tmp_path / 'locations.db'
+    init_db(db_path)
+    book = Workbook()
+    sheet = book.active
+    sheet.title = 'BRANCH'
+    sheet.append(['ENGINEER', 'Name', 'Contact number', 'Location', 'Location emailed from user'])
+    sheet.append(['ALI', 'First', '0123456789', 'Branch A', 'Floor 3'])
+    sheet.append(['ALI', 'Second', '0123456790', '', 'Branch B'])
+    sheet.append(['ALI', 'Third', '0123456791', 'Branch C', 'Branch C, Floor 2'])
+    data = BytesIO()
+    book.save(data)
+    data.seek(0)
+    with connect(db_path) as db:
+        result = import_workbook(db, data, 'locations.xlsx')
+        assert result['inserted'] == 3 and result['skipped'] == 0
+        assert any('multiple Location columns combined' in warning for warning in result['warnings'])
+        locations = {row['client_name']: row['location'] for row in db.execute('SELECT client_name,location FROM tasks')}
+        assert locations == {'First':'Branch A; Floor 3', 'Second':'Branch B', 'Third':'Branch C, Floor 2'}
+
+
 def test_import_all_task_sheets_and_reimport_name_phone_without_erasing_fields(tmp_path):
     db_path = tmp_path / 'test.db'
     init_db(db_path)

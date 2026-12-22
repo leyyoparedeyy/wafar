@@ -127,6 +127,7 @@ OS-Name, Serial-Number, Hw-Model, DATE APP, REMARK, STATUS
 ```
 
 - Imports read recognised headers in any order across visible task sheets. Known inventory, migration, updates and issue sheets are ignored. Common aliases such as `Contact number`, `Location emailed from user`, and `DATE APPOINTMENT` are supported.
+- If a task sheet has multiple recognised Location columns, distinct values are combined and an import warning asks the supervisor to review the resulting addresses. Other duplicate recognised headers still require correction to avoid mixing identities.
 - Rows need a `Hostname`, a real `Serial-Number`, or both `Name` and `Contact number`. Missing optional columns are left blank for new tasks and do not erase existing fields. Unrecognised headers cannot be mapped automatically.
 - Existing records match by `Hostname` (case-insensitive), falling back to `Serial-Number`. Rows with neither use name and phone only against records that also have no device identifier. Ambiguous matches are skipped and reported for review rather than merged.
 - New rows always start with `Pending`, even if the source sheet has another status.
