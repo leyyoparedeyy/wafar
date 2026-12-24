@@ -573,7 +573,7 @@ def create_task(payload: TaskCreate, _auth: None = Depends(require_supervisor)) 
                 "appointment_date": appointment_date,
             })
     except sqlite3.IntegrityError as exc:
-        detail = "A task with this Serial-Number already exists" if "serial" in str(exc).lower() else "A task with this Hostname already exists"
+        detail = "A task with this Serial-Number already exists for this engineer" if "serial" in str(exc).lower() else "A task with this Hostname already exists for this engineer"
         raise HTTPException(status_code=409, detail=detail) from exc
     return {"task": result}
 
@@ -614,7 +614,7 @@ def edit_task(task_id: int, payload: TaskCreate, _auth: None = Depends(require_s
                 _audit(db, "task.edited", "task", task_id, details)
             result = task_to_dict(db, db.execute("SELECT * FROM tasks WHERE id = ?", (task_id,)).fetchone())
     except sqlite3.IntegrityError as exc:
-        detail = "A task with this Serial-Number already exists" if "serial" in str(exc).lower() else "A task with this Hostname already exists"
+        detail = "A task with this Serial-Number already exists for this engineer" if "serial" in str(exc).lower() else "A task with this Hostname already exists for this engineer"
         raise HTTPException(status_code=409, detail=detail) from exc
     return {"task": result}
 

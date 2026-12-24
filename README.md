@@ -117,7 +117,7 @@ Place the company logo at `static/beyond2u-logo.png` or `static/beyond2u-logo.jp
 
 ## Excel rules
 
-Uploads must be readable `.xlsx` files no larger than 10 MB. Non-empty serial numbers must be unique, ignoring case and surrounding spaces. Conflicting or ambiguous rows are skipped and listed for review; other safe rows are imported.
+Uploads must be readable `.xlsx` files no larger than 10 MB. A device can have separate tasks for different engineers. For the same engineer, non-empty hostname and serial numbers must be unique (case-insensitive; serial numbers ignore surrounding spaces). Conflicting or ambiguous rows are skipped and listed for review; other safe rows are imported.
 
 The export always uses these 12 columns in this exact order:
 
@@ -129,12 +129,13 @@ OS-Name, Serial-Number, Hw-Model, DATE APP, REMARK, STATUS
 - Imports read recognised headers in any order across visible task sheets. Known inventory, migration, updates and issue sheets are ignored. Common aliases such as `Contact number`, `Location emailed from user`, and `DATE APPOINTMENT` are supported.
 - If a task sheet has multiple recognised Location columns, distinct values are combined and an import warning asks the supervisor to review the resulting addresses. Other duplicate recognised headers still require correction to avoid mixing identities.
 - Rows need a `Hostname`, a real `Serial-Number`, or both `Name` and `Contact number`. Missing optional columns are left blank for new tasks and do not erase existing fields. Unrecognised headers cannot be mapped automatically.
-- Existing records match by `Hostname` (case-insensitive), falling back to `Serial-Number`. Rows with neither use name and phone only against records that also have no device identifier. Ambiguous matches are skipped and reported for review rather than merged.
+- Existing records match by engineer and `Hostname` (case-insensitive), falling back to engineer and `Serial-Number`. The same device with a different engineer creates a separate task. If the engineer is missing and several existing tasks match, the row is skipped for review rather than guessing. Rows without device IDs use name, phone and engineer against records that also have no device identifier.
 - New rows always start with `Pending`, even if the source sheet has another status.
 - Imported client and device fields are refreshed on later imports.
 - `STATUS`, `REMARK`, and `DATE APP` are refreshed only until that field is edited in the Beyond2U portal. Later imports preserve web-edited values.
 - Yearless values such as `3-Dec` use the current calendar year. Excel date cells and common ISO/numeric formats are accepted.
 - If a date cannot be understood, the row is imported with no date (or keeps its previous date) and a warning is shown. Review and set the date manually before filtering by day.
+- The first startup after this change backs up an older database before updating its device-uniqueness indexes. If the backup fails, migration is stopped without deleting tasks.
 - Exported dates use ISO `YYYY-MM-DD` to avoid ambiguous day/month ordering.
 
 ## Test adding clients by Excel re-import

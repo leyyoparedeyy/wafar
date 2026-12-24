@@ -309,6 +309,116 @@ def test_cross_sheet_serial_conflict_is_reported_without_overwriting(tmp_path):
         assert db.execute('SELECT hostname FROM tasks').fetchone()[0] == 'PC-1'
 
 
+def test_same_device_different_engineers_survive_reimport_with_independent_progress(tmp_path):
+    from contextlib import closing
+    db_path = tmp_path / 'data' / 'engineers.db'
+    init_db(db_path)
+    book = Workbook()
+    sheet = book.active
+    sheet.append(['ENGINEER', 'Hostname', 'Name', 'Contact number', 'Serial-Number', 'DATE APP'])
+    sheet.append(['ALI', 'SHARED-PC', 'Client', '0123456789', 'SERIAL-1', '2026-12-20'])
+    data = BytesIO()
+    book.save(data)
+    data.seek(0)
+    with closing(connect(db_path)) as db:
+        assert import_workbook(db, data, 'first.xlsx')['inserted'] == 1
+        ali = db.execute("SELECT id FROM tasks WHERE engineer='ALI'").fetchone()['id']
+        db.execute("UPDATE tasks SET status='Completed', remark='Ali finished', appointment_date='2026-12-22', status_web_modified=1, remark_web_modified=1, date_web_modified=1 WHERE id=?", (ali,))
+        db.execute("UPDATE task_checklist SET checked=1 WHERE task_id=? AND item_key='completed'", (ali,))
+        db.execute("INSERT INTO task_attachments(task_id,filename,size_bytes,uploaded_at,content) VALUES(?, 'report.pdf', 3, '2026-12-20', ?)", (ali, b'pdf'))
+        db.commit()
+    # Simulate a database from the old version, then verify migration backs it up.
+    with closing(connect(db_path)) as db:
+        db.execute('DROP INDEX idx_tasks_hostname_unique')
+        db.execute('DROP INDEX idx_tasks_serial_unique')
+        db.execute("CREATE UNIQUE INDEX idx_tasks_hostname_unique ON tasks(hostname COLLATE NOCASE) WHERE hostname <> ''")
+        db.execute("CREATE UNIQUE INDEX idx_tasks_serial_unique ON tasks(trim(serial_number) COLLATE NOCASE) WHERE serial_number IS NOT NULL AND trim(serial_number) <> ''")
+        db.commit()
+    init_db(db_path)
+    backups = list((tmp_path / 'backups').glob('*.db'))
+    assert len(backups) == 1
+    init_db(db_path)
+    assert len(list((tmp_path / 'backups').glob('*.db'))) == 1
+    with closing(connect(backups[0])) as backup:
+        assert backup.execute('SELECT content FROM task_attachments WHERE task_id=?', (ali,)).fetchone()[0] == b'pdf'
+    sheet.append(['ABU', 'SHARED-PC', 'Client', '0198765432', 'SERIAL-1', '2026-12-21'])
+    data = BytesIO()
+    book.save(data)
+    data.seek(0)
+    with closing(connect(db_path)) as db:
+        result = import_workbook(db, data, 'both.xlsx')
+        assert (result['inserted'], result['updated'], result['skipped']) == (1, 1, 0)
+        ali_row = db.execute("SELECT * FROM tasks WHERE engineer='ALI'").fetchone()
+        abu_row = db.execute("SELECT * FROM tasks WHERE engineer='ABU'").fetchone()
+        assert (ali_row['id'], ali_row['status'], ali_row['remark'], ali_row['appointment_date']) == (ali, 'Completed', 'Ali finished', '2026-12-22')
+        assert (abu_row['status'], abu_row['appointment_date']) == ('Pending', '2026-12-21')
+        assert db.execute("SELECT checked FROM task_checklist WHERE task_id=? AND item_key='completed'", (ali,)).fetchone()[0] == 1
+        assert db.execute('SELECT content FROM task_attachments WHERE task_id=?', (ali,)).fetchone()[0] == b'pdf'
+        db.commit()
+        data.seek(0)
+        again = import_workbook(db, data, 'both.xlsx')
+        assert (again['inserted'], again['updated'], again['skipped']) == (0, 2, 0)
+        assert db.execute('SELECT count(*) FROM tasks').fetchone()[0] == 2
+
+
+def test_engineer_index_migration_stops_if_backup_fails(tmp_path, monkeypatch):
+    from contextlib import closing
+    import app.database as database_module
+    db_path = tmp_path / 'data' / 'legacy.db'
+    init_db(db_path)
+    with closing(connect(db_path)) as db:
+        db.execute('DROP INDEX idx_tasks_hostname_unique')
+        db.execute("CREATE UNIQUE INDEX idx_tasks_hostname_unique ON tasks(hostname COLLATE NOCASE) WHERE hostname <> ''")
+        db.commit()
+    def fail_backup(_path):
+        raise OSError('backup unavailable')
+    monkeypatch.setattr(database_module, 'backup_database', fail_backup)
+    with pytest.raises(OSError, match='backup unavailable'):
+        init_db(db_path)
+    with closing(connect(db_path)) as db:
+        sql = db.execute("SELECT sql FROM sqlite_master WHERE name='idx_tasks_hostname_unique'").fetchone()[0]
+        assert 'engineer' not in sql.lower()
+
+
+def test_missing_engineer_does_not_overwrite_multiple_existing_device_tasks(tmp_path):
+    from contextlib import closing
+    db_path = tmp_path / 'test.db'
+    init_db(db_path)
+    book = Workbook()
+    sheet = book.active
+    sheet.append(['ENGINEER', 'Hostname', 'Name', 'Serial-Number'])
+    sheet.append(['ALI', 'PC-1', 'Client', 'SERIAL-1'])
+    sheet.append(['ABU', 'PC-1', 'Client', 'SERIAL-1'])
+    data = BytesIO()
+    book.save(data)
+    data.seek(0)
+    with closing(connect(db_path)) as db:
+        assert import_workbook(db, data, 'first.xlsx')['inserted'] == 2
+        sheet.cell(2, 1, '')
+        sheet.delete_rows(3)
+        data = BytesIO()
+        book.save(data)
+        data.seek(0)
+        result = import_workbook(db, data, 'no-engineer.xlsx')
+        assert (result['inserted'], result['updated'], result['skipped']) == (0, 0, 1)
+        assert 'provide an engineer' in result['errors'][0]
+
+
+def test_supervisor_can_assign_same_device_to_different_engineers(tmp_path, monkeypatch):
+    api_db = tmp_path / 'data' / 'assignments.db'
+    monkeypatch.setattr(main_module, 'DATABASE_PATH', api_db)
+    with TestClient(main_module.app) as client:
+        assert staff_sign_in(client).status_code == 200
+        assert client.post('/api/supervisor/unlock', json={'pin': '1234'}).status_code == 200
+        task = {'engineer': 'ALI', 'client_name': 'Client', 'hostname': 'PC-1', 'serial_number': 'SERIAL-1', 'appointment_date': '2026-12-20'}
+        assert client.post('/api/tasks', json=task).status_code == 201
+        task['engineer'] = 'ABU'
+        assert client.post('/api/tasks', json=task).status_code == 201
+        assert client.post('/api/tasks', json=task).status_code == 409
+        assert client.get('/api/tasks', params={'engineer':'ALI'}).json()['count'] == 1
+        assert client.get('/api/tasks', params={'engineer':'ABU'}).json()['count'] == 1
+
+
 def test_problem_rows_do_not_block_safe_rows_or_erase_existing_date(tmp_path):
     db_path = tmp_path / 'test.db'
     init_db(db_path)

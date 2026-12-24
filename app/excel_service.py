@@ -58,19 +58,29 @@ def _text(value) -> str:
     return str(value).strip()
 
 
-def _find_existing(db: sqlite3.Connection, hostname: str, serial: str):
-    row = None
-    if hostname:
-        row = db.execute(
-            "SELECT * FROM tasks WHERE hostname = ? COLLATE NOCASE", (hostname,)
-        ).fetchone()
-    if row is None and serial:
-        row = db.execute(
-            "SELECT * FROM tasks WHERE trim(serial_number) = ? COLLATE NOCASE ORDER BY id LIMIT 1", (serial.strip(),)
-        ).fetchone()
-        if row and hostname and row["hostname"] and row["hostname"].casefold() != hostname.casefold():
-            raise ValueError(f"Serial-Number '{serial}' already belongs to hostname '{row['hostname']}'")
-    return row
+def _find_existing(db: sqlite3.Connection, hostname: str, serial: str, engineer: str):
+    # A device may have independent tasks for different engineers. Without an
+    # engineer, match only if the existing device identifies a single task.
+    def find(column: str, value: str):
+        if not value:
+            return None
+        query = f"SELECT * FROM tasks WHERE {column} = ? COLLATE NOCASE"
+        params = [value]
+        if engineer:
+            query += " AND engineer = ? COLLATE NOCASE"
+            params.append(engineer)
+        rows = db.execute(query, params).fetchall()
+        if len(rows) > 1:
+            raise ValueError("multiple tasks match this device; provide an engineer to identify the correct task")
+        return rows[0] if rows else None
+
+    host_match = find('hostname', hostname)
+    serial_match = find('trim(serial_number)', serial.strip())
+    if host_match and serial_match and host_match['id'] != serial_match['id']:
+        raise ValueError("Hostname and Serial-Number match different tasks for this engineer")
+    if serial_match and hostname and serial_match['hostname'] and serial_match['hostname'].casefold() != hostname.casefold():
+        raise ValueError("Serial-Number already belongs to another Hostname for this engineer")
+    return host_match or serial_match
 
 
 def _person_key(name: str, phone: str) -> tuple[str, str] | None:
@@ -81,11 +91,16 @@ def _person_key(name: str, phone: str) -> tuple[str, str] | None:
     return (name_key, digits) if name_key and digits else None
 
 
-def _find_without_device(db: sqlite3.Connection, name: str, phone: str):
+def _find_without_device(db: sqlite3.Connection, name: str, phone: str, engineer: str):
     key = _person_key(name, phone)
     if not key:
         return None
-    candidates = db.execute("SELECT * FROM tasks WHERE trim(coalesce(hostname,''))='' AND trim(coalesce(serial_number,''))=''").fetchall()
+    query = "SELECT * FROM tasks WHERE trim(coalesce(hostname,''))='' AND trim(coalesce(serial_number,''))=''"
+    params = []
+    if engineer:
+        query += " AND engineer = ? COLLATE NOCASE"
+        params.append(engineer)
+    candidates = db.execute(query, params).fetchall()
     matches = [row for row in candidates if _person_key(row['client_name'], row['contact_number']) == key]
     if len(matches) > 1:
         raise ValueError("ambiguous name and phone match; please review existing tasks")
@@ -157,9 +172,9 @@ def import_workbook(db: sqlite3.Connection, file_obj: BinaryIO, filename: str) -
     errors: list[str] = []
     warnings: list[str] = []
     current_year = date.today().year
-    seen_serials: dict[str, tuple[str, str, int]] = {}
-    seen_hosts: dict[str, tuple[str, str, int]] = {}
-    seen_people: set[tuple[str, str]] = set()
+    seen_serials: dict[tuple[str, str], tuple[str, str, int]] = {}
+    seen_hosts: dict[tuple[str, str], tuple[str, str, int]] = {}
+    seen_people: set[tuple[tuple[str, str], str]] = set()
     for sheet, positions, location_columns in sheets:
       has_status = "STATUS" in positions
       header_cells = next(sheet.iter_rows(min_row=1, max_row=1, values_only=True), ())
@@ -196,14 +211,17 @@ def import_workbook(db: sqlite3.Connection, file_obj: BinaryIO, filename: str) -
 
         host_key = record["hostname"].casefold()
         serial_key = record["serial_number"].strip().casefold()
-        if serial_key and serial_key in seen_serials:
-            previous_sheet, previous_host, previous_row = seen_serials[serial_key]
+        engineer_key = record["engineer"].casefold()
+        serial_identity = (serial_key, engineer_key)
+        host_identity = (host_key, engineer_key)
+        if serial_key and serial_identity in seen_serials:
+            previous_sheet, previous_host, previous_row = seen_serials[serial_identity]
             reason = "duplicate task" if host_key and host_key == previous_host else "serial conflicts with another task"
             errors.append(f"{sheet.title} row {row_number}: {reason}; compare with {previous_sheet} row {previous_row}")
             skipped += 1
             continue
-        if host_key and host_key in seen_hosts:
-            previous_sheet, previous_serial, previous_row = seen_hosts[host_key]
+        if host_key and host_identity in seen_hosts:
+            previous_sheet, previous_serial, previous_row = seen_hosts[host_identity]
             if previous_serial and serial_key and previous_serial != serial_key:
                 errors.append(f"{sheet.title} row {row_number}: Hostname has conflicting serial numbers; compare with {previous_sheet} row {previous_row}")
                 skipped += 1
@@ -212,30 +230,25 @@ def import_workbook(db: sqlite3.Connection, file_obj: BinaryIO, filename: str) -
             skipped += 1
             continue
         person_key = _person_key(record["client_name"], record["contact_number"]) if not host_key and not serial_key else None
-        if person_key and person_key in seen_people:
+        person_identity = (person_key, engineer_key) if person_key else None
+        if person_identity and person_identity in seen_people:
             errors.append(f"{sheet.title} row {row_number}: repeated name and phone without a device ID; please review")
             skipped += 1
             continue
         try:
-            existing = _find_existing(db, record["hostname"], record["serial_number"])
+            existing = _find_existing(db, record["hostname"], record["serial_number"], record["engineer"])
             if person_key:
-                existing = _find_without_device(db, record["client_name"], record["contact_number"])
+                existing = _find_without_device(db, record["client_name"], record["contact_number"], record["engineer"])
         except ValueError as exc:
             errors.append(f"{sheet.title} row {row_number}: {exc}; please review")
             skipped += 1
             continue
-        if record["serial_number"]:
-            owner = db.execute("SELECT id FROM tasks WHERE trim(serial_number) = ? COLLATE NOCASE", (record["serial_number"].strip(),)).fetchone()
-            if owner and (not existing or owner["id"] != existing["id"]):
-                errors.append(f"{sheet.title} row {row_number}: Serial-Number belongs to another task; please review")
-                skipped += 1
-                continue
         if serial_key:
-            seen_serials[serial_key] = (sheet.title, host_key, row_number)
+            seen_serials[serial_identity] = (sheet.title, host_key, row_number)
         if host_key:
-            seen_hosts[host_key] = (sheet.title, serial_key, row_number)
-        if person_key:
-            seen_people.add(person_key)
+            seen_hosts[host_identity] = (sheet.title, serial_key, row_number)
+        if person_identity:
+            seen_people.add(person_identity)
         now = utc_now()
         if existing:
             # Imported inventory fields remain fresh; web-owned fields are protected independently.
@@ -244,6 +257,8 @@ def import_workbook(db: sqlite3.Connection, file_obj: BinaryIO, filename: str) -
                 for column, key in FIELD_MAP.items()
                 if column in positions and column not in ("DATE APP", "REMARK", "STATUS")
             }
+            if not record['engineer'] and existing['engineer']:
+                values.pop('engineer', None)
             if serial_unknown and existing["serial_number"]:
                 values["serial_number"] = existing["serial_number"]
             if date_is_valid and "DATE APP" in positions and not existing["date_web_modified"]:

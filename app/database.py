@@ -39,6 +39,19 @@ def db_session(path: Path | str = DATABASE_PATH):
 
 
 def init_db(path: Path | str = DATABASE_PATH) -> None:
+    # Back up existing databases before replacing the original global unique
+    # indexes. Existing task IDs, progress, attachments and import batches stay
+    # untouched; failure to back up prevents the migration from running.
+    database_path = Path(path)
+    if database_path.is_file():
+        uri = f"{database_path.resolve().as_uri()}?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True)) as probe:
+            old_indexes = probe.execute(
+                "SELECT sql FROM sqlite_master WHERE type='index' AND name IN (?, ?)",
+                ('idx_tasks_hostname_unique', 'idx_tasks_serial_unique'),
+            ).fetchall()
+        if any(sql and 'engineer' not in sql.lower() for (sql,) in old_indexes):
+            backup_database(database_path)
     with db_session(path) as db:
         db.executescript(
             """
@@ -75,7 +88,7 @@ def init_db(path: Path | str = DATABASE_PATH) -> None:
                 updated_at TEXT NOT NULL
             );
             CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_hostname_unique
-                ON tasks(hostname COLLATE NOCASE) WHERE hostname <> '';
+                ON tasks(hostname COLLATE NOCASE, engineer COLLATE NOCASE) WHERE hostname <> '';
             CREATE INDEX IF NOT EXISTS idx_tasks_serial ON tasks(serial_number COLLATE NOCASE);
             CREATE INDEX IF NOT EXISTS idx_tasks_engineer_date ON tasks(engineer, appointment_date);
 
@@ -138,9 +151,18 @@ def init_db(path: Path | str = DATABASE_PATH) -> None:
             db.execute("UPDATE tasks SET source = 'excel' WHERE import_batch_id IS NOT NULL")
         db.execute("CREATE INDEX IF NOT EXISTS idx_tasks_import_batch ON tasks(import_batch_id)")
         try:
-            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_serial_unique ON tasks(trim(serial_number) COLLATE NOCASE) WHERE serial_number IS NOT NULL AND trim(serial_number) <> ''")
+            db.execute('SAVEPOINT engineer_identity_migration')
+            for name in ('idx_tasks_hostname_unique', 'idx_tasks_serial_unique'):
+                row = db.execute("SELECT sql FROM sqlite_master WHERE type='index' AND name=?", (name,)).fetchone()
+                if row and 'engineer' not in (row['sql'] or '').lower():
+                    db.execute(f'DROP INDEX {name}')
+            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_hostname_unique ON tasks(hostname COLLATE NOCASE, engineer COLLATE NOCASE) WHERE hostname <> ''")
+            db.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_tasks_serial_unique ON tasks(trim(serial_number) COLLATE NOCASE, engineer COLLATE NOCASE) WHERE serial_number IS NOT NULL AND trim(serial_number) <> ''")
+            db.execute('RELEASE SAVEPOINT engineer_identity_migration')
         except sqlite3.IntegrityError as exc:
-            raise RuntimeError("Duplicate serial numbers already exist in the database. Resolve them before starting the portal; no records were deleted.") from exc
+            db.execute('ROLLBACK TO SAVEPOINT engineer_identity_migration')
+            db.execute('RELEASE SAVEPOINT engineer_identity_migration')
+            raise RuntimeError("Duplicate device identifiers for the same engineer exist. Please review them; no records were deleted.") from exc
 
         history_columns = {row["name"] for row in db.execute("PRAGMA table_info(import_history)")}
         if "record_count" not in history_columns:
