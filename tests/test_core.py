@@ -24,6 +24,62 @@ def staff_sign_in(client, staff_id='Beyond2026', password='Beyond@123'):
     return client.post('/api/staff/login', json={'staff_id': staff_id, 'password': password})
 
 
+def test_preview_edit_and_commit(tmp_path, monkeypatch):
+    monkeypatch.setattr(main_module, 'DATABASE_PATH', tmp_path / 'data' / 'preview.db')
+    book = Workbook()
+    sheet = book.active
+    sheet.title = 'CRYSTAL PLAZA'
+    sheet.append(['Upgrade schedule'])
+    sheet.append(['Name', 'Contact number', 'DATE APP'])
+    sheet.append(['A', '0123456789', 'TBC'])
+    sheet.append(['B'])
+    book.create_sheet('Inventory')
+    stream = BytesIO()
+    book.save(stream)
+    files = {'file': ('preview.xlsx', stream.getvalue())}
+    preview = '/api/import?preview=true'
+    with TestClient(main_module.app) as client:
+        assert client.post(preview, files=files).status_code == 401
+        staff_sign_in(client)
+        client.post('/api/supervisor/unlock', json={'pin':'1234'})
+        first = client.post(preview, files=files).json()
+        assert first['breakdown'] == [dict(sheet='CRYSTAL PLAZA', header=2, added=1, updated=0, skipped=1)]
+        assert [item['row'] for item in first['review']] == [3, 4]
+        assert first['excluded'][0].startswith('Inventory:')
+        data = {'corrections':'{"CRYSTAL PLAZA":{"3":{"appointment_date":"2026-12-18"},"4":{"contact_number":"0123456780"}}}'}
+        second = client.post(preview, files=files, data=data).json()
+        assert second['review'] == [] and second['inserted'] == 2
+        assert client.get('/api/tasks').json()['count'] == 0
+        assert not client.get('/api/imports').json()['batches']
+        data['expected'] = second['expected']
+        assert client.post('/api/import', files=files, data=data).json()['inserted'] == 2
+        assert client.post('/api/import', files=files, data=data).status_code == 409
+        assert len(client.get('/api/imports').json()['batches']) == 1
+        tasks = client.get('/api/tasks').json()['tasks']
+        assert all(task['site'] == 'Crystal Plaza' for task in tasks)
+        assert any(task['appointment_date'] == '2026-12-18' for task in tasks)
+
+
+def test_storage_and_guarded_cleanup(tmp_path, monkeypatch):
+    db = tmp_path / 'data' / 'usage.db'
+    monkeypatch.setattr(main_module, 'DATABASE_PATH', db)
+    path = '/api/admin/backups/cleanup?days=30'
+    with TestClient(main_module.app) as client:
+        staff_sign_in(client)
+        assert client.post(path, json=['test']).status_code == 401
+        client.post('/api/supervisor/unlock', json={'pin':'1234'})
+        old = main_module.backup_database(db)
+        newest = main_module.backup_database(db)
+        os.utime(old, (100,100))
+        os.utime(newest, (200,200))
+        stats = client.get('/api/admin/backups').json()['storage']
+        assert stats['database'] > 0 and stats['backups'] == old.stat().st_size + newest.stat().st_size
+        assert client.post(path, json=[old.name, newest.name]).status_code == 409
+        assert old.exists()
+        assert client.post(path, json=[old.name]).json()['deleted'] == 1
+        assert newest.exists() and not old.exists()
+
+
 def test_delete_task_attachment_requires_staff_and_saves_backup(tmp_path, monkeypatch):
     from contextlib import closing
     api_db = tmp_path / 'data' / 'files.db'

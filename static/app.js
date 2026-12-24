@@ -2,7 +2,7 @@
 
 const dictionary = {
   en: {
-    portal:'Field operations portal', daily:'Daily tasks', supervisor:'Supervisor', locked:'Locked', unlocked:'Unlocked', online:'Online', offlineBadge:'Offline', offline:'Offline. Showing the last loaded jobs; changes cannot be saved yet.', fieldTeam:'FIELD TEAM', dayProgress:'Daily progress', engineer:'Engineer', date:'Appointment date', today:'Today', search:'Quick search', searchHint:'Name, hostname, serial number or location', clear:'Clear', operations:'BEYOND2U OPERATIONS', command:'Command centre', commandDesc:'Track assignments and manage deployment lists.', lock:'Lock supervisor', addTask:'+ Add client task', overview:'Overview', sync:'Import / Export', settings:'Settings', status:'Status', source:'Source', allSources:'All sources', manual:'Manual', excel:'Excel', unknown:'Unknown', clearFilters:'Clear filters', tasks:'Client tasks', client:'Client', checklist:'Checklist', loadMore:'Load more', smartSync:'Excel Smart Sync', syncDesc:'Import new assignments without overwriting web progress.', chooseExcel:'Choose an .xlsx file', uploadLimit:'Maximum 10 MB', import:'Import file', export:'Export .xlsx', safeSync:'SAFE SYNC', syncTitle:'Your progress is protected.', syncNote:'Status, remarks and dates edited here remain protected on re-import.', batches:'Import history', batchDesc:'Delete only tasks first added by that batch.', file:'File', imported:'Imported', added:'Added', updated:'Updated', skipped:'Skipped', current:'Tasks', noBatches:'No imports yet.', changePin:'Change supervisor PIN', pinHelp:'Enter your current PIN and a new PIN (4–64 characters).', currentPin:'Current PIN', newPin:'New PIN', danger:'Danger zone', dangerDesc:'Remove all tasks and import history. A backup is made first.', clearAll:'Clear all tasks', unlockTitle:'Unlock supervisor', unlockHelp:'Enter the supervisor PIN to continue.', pin:'Supervisor PIN', cancel:'Cancel', unlock:'Unlock', phone:'Phone number', serial:'Serial number', location:'Location', model:'Model', lastLogon:'Last logged on', remark:'Remark', save:'Save', taskDetails:'Task details', typeDelete:'Type RESET to continue', delete:'Delete', edit:'Edit', call:'Call', whatsapp:'WhatsApp', navigate:'Navigate', copy:'Copy', copied:'Copied', showDetails:'Show details', hideDetails:'Hide details', saving:'Saving…', saved:'Saved', notSaved:'Not saved', retry:'Retry', noTasks:'No matching tasks. Try changing the filters or search.', chooseEngineer:'Select an engineer to see assignments.', allEngineers:'All engineers', allStatuses:'All statuses', noLocation:'No location set', noPhone:'No phone number', enterDate:'Choose a new date.', move:'Move task', newDate:'New date', manualAdded:'Manually added', confirmBatch:'Delete import batch?', confirmTask:'Delete this task?', confirmReset:'Clear all data?', backup:'A database backup is created before deletion. This cannot be undone.', resetWarning:'All tasks, checklists and import history will be removed.', confirmDetails:'File: {name}\nImported: {date}\nTasks affected: {count}', noFile:'No file selected.', importDone:'Batch #{id}: {added} added, {updated} updated, {skipped} skipped.', failed:'Could not reach the server. Please try again.', deleteDone:'Deletion complete.', pinDone:'PIN changed.', taskAdded:'Task added.', taskUpdated:'Task updated.', copyFailed:'Unable to copy. Long-press to copy.', morning:'Good morning', afternoon:'Good afternoon', evening:'Good evening', greeting:'{greeting}, {name}.', jobs:'{count} jobs today.', results:'{count} results', noName:'engineer', total:'Total', manualCount:'Manual', progress:'{done}/{total} completed', dateUnknown:'No date', area:'Area / location', saveRemark:'Save remark', backOnline:'Connection restored.', lastImport:'Last import: {name}', refresh:'Refresh', summary:'Summary', reschedule:'Reschedule', statusValues: {'Pending':'Pending','Appointment Set':'Appointment Set','In Progress':'In Progress','Completed':'Completed','Device Not Found':'Device Not Found','Reschedule':'Reschedule'}, checklistValues: {'Client Contacted':'Client Contacted','Appointment Confirmed':'Appointment Confirmed','Device Verified / Migrated':'Device Verified / Migrated','Completed':'Completed'}
+    portal:'Field operations portal', daily:'Daily tasks', supervisor:'Supervisor', locked:'Locked', unlocked:'Unlocked', online:'Online', offlineBadge:'Offline', offline:'Offline. Showing the last loaded jobs; changes cannot be saved yet.', fieldTeam:'FIELD TEAM', dayProgress:'Daily progress', engineer:'Engineer', date:'Appointment date', today:'Today', search:'Quick search', searchHint:'Name, hostname, serial number or location', clear:'Clear', operations:'BEYOND2U OPERATIONS', command:'Command centre', commandDesc:'Track assignments and manage deployment lists.', lock:'Lock supervisor', addTask:'+ Add client task', overview:'Overview', sync:'Import / Export', settings:'Settings', status:'Status', source:'Source', allSources:'All sources', manual:'Manual', excel:'Excel', unknown:'Unknown', clearFilters:'Clear filters', tasks:'Client tasks', client:'Client', checklist:'Checklist', loadMore:'Load more', smartSync:'Excel Smart Sync', syncDesc:'Import new assignments without overwriting web progress.', chooseExcel:'Choose .xlsx files', uploadLimit:'Maximum 10 MB', import:'Preview files', export:'Export .xlsx', safeSync:'SAFE SYNC', syncTitle:'Your progress is protected.', syncNote:'Status, remarks and dates edited here remain protected on re-import.', batches:'Import history', batchDesc:'Delete only tasks first added by that batch.', file:'File', imported:'Imported', added:'Added', updated:'Updated', skipped:'Skipped', current:'Tasks', noBatches:'No imports yet.', changePin:'Change supervisor PIN', pinHelp:'Enter your current PIN and a new PIN (4–64 characters).', currentPin:'Current PIN', newPin:'New PIN', danger:'Danger zone', dangerDesc:'Remove all tasks and import history. A backup is made first.', clearAll:'Clear all tasks', unlockTitle:'Unlock supervisor', unlockHelp:'Enter the supervisor PIN to continue.', pin:'Supervisor PIN', cancel:'Cancel', unlock:'Unlock', phone:'Phone number', serial:'Serial number', location:'Location', model:'Model', lastLogon:'Last logged on', remark:'Remark', save:'Save', taskDetails:'Task details', typeDelete:'Type RESET to continue', delete:'Delete', edit:'Edit', call:'Call', whatsapp:'WhatsApp', navigate:'Navigate', copy:'Copy', copied:'Copied', showDetails:'Show details', hideDetails:'Hide details', saving:'Saving…', saved:'Saved', notSaved:'Not saved', retry:'Retry', noTasks:'No matching tasks. Try changing the filters or search.', chooseEngineer:'Select an engineer to see assignments.', allEngineers:'All engineers', allStatuses:'All statuses', noLocation:'No location set', noPhone:'No phone number', enterDate:'Choose a new date.', move:'Move task', newDate:'New date', manualAdded:'Manually added', confirmBatch:'Delete import batch?', confirmTask:'Delete this task?', confirmReset:'Clear all data?', backup:'A database backup is created before deletion. This cannot be undone.', resetWarning:'All tasks, checklists and import history will be removed.', confirmDetails:'File: {name}\nImported: {date}\nTasks affected: {count}', noFile:'No file selected.', importDone:'Batch #{id}: {added} added, {updated} updated, {skipped} skipped.', failed:'Could not reach the server. Please try again.', deleteDone:'Deletion complete.', pinDone:'PIN changed.', taskAdded:'Task added.', taskUpdated:'Task updated.', copyFailed:'Unable to copy. Long-press to copy.', morning:'Good morning', afternoon:'Good afternoon', evening:'Good evening', greeting:'{greeting}, {name}.', jobs:'{count} jobs today.', results:'{count} results', noName:'engineer', total:'Total', manualCount:'Manual', progress:'{done}/{total} completed', dateUnknown:'No date', area:'Area / location', saveRemark:'Save remark', backOnline:'Connection restored.', lastImport:'Last import: {name}', refresh:'Refresh', summary:'Summary', reschedule:'Reschedule', statusValues: {'Pending':'Pending','Appointment Set':'Appointment Set','In Progress':'In Progress','Completed':'Completed','Device Not Found':'Device Not Found','Reschedule':'Reschedule'}, checklistValues: {'Client Contacted':'Client Contacted','Appointment Confirmed':'Appointment Confirmed','Device Verified / Migrated':'Device Verified / Migrated','Completed':'Completed'}
   }
 };
 const $ = (selector, root = document) => root.querySelector(selector);
@@ -74,7 +74,7 @@ async function loadEngineer(){
   try { const params=new URLSearchParams({appointment_date:day});if(engineer)params.set('engineer',engineer);const data=await api(`/api/tasks?${params}`); if(request!==engineerSequence)return; state.engineerTasks=data.tasks; try{sessionStorage.setItem(cacheKey,JSON.stringify(data.tasks));}catch{} renderEngineer(); }
   catch(error){ if(request!==engineerSequence)return; try{state.engineerTasks=JSON.parse(sessionStorage.getItem(cacheKey)||'[]');}catch{state.engineerTasks=[];} renderEngineer(); toast(error.message,true); }
 }
-function filteredEngineer(){ const query=$('#engineerSearch').value.trim().toLocaleLowerCase(); return state.engineerTasks.filter(task=>!query || ['hostname','client_name','serial_number','location'].some(key=>String(task[key]||'').toLocaleLowerCase().includes(query))); }
+function filteredEngineer(){ const query=$('#engineerSearch').value.trim().toLocaleLowerCase(); return state.engineerTasks.filter(task=>matchesOps(task,'engineer')).filter(task=>!query || ['hostname','client_name','serial_number','location'].some(key=>String(task[key]||'').toLocaleLowerCase().includes(query))); }
 function renderEngineer(){
   if(!state.meta)return; const engineer=$('#engineerSelect').value; const all=state.engineerTasks; const tasks=filteredEngineer(); const done=all.filter(x=>x.status==='Completed').length;
   const selectedDate=$('#engineerDate').value;
@@ -89,6 +89,7 @@ function attachmentSection(){return `<section class="attachment-section" aria-la
 function updateAttachmentCount(taskId,count){
  for(const tasks of [state.engineerTasks,state.supervisorTasks]){const task=tasks.find(item=>item.id===Number(taskId));if(task)task.attachment_count=count;}
  if(state.selectedTask?.id===Number(taskId))state.selectedTask.attachment_count=count;
+ const current=[...state.engineerTasks,...state.supervisorTasks].find(item=>item.id===Number(taskId));if(current)refreshFlags(current);
  $$(`.task-card[data-id="${Number(taskId)}"] [data-attachment-count]`).forEach(el=>el.textContent=`${count} ${count===1?'file':'files'} uploaded`);
  try{sessionStorage.setItem(`b2u-jobs:${$('#engineerSelect').value||'all'}:${$('#engineerDate').value}`,JSON.stringify(state.engineerTasks));}catch{}
 }
@@ -99,21 +100,40 @@ async function loadAttachments(card){
 }
 function taskCard(task, supervisor){
  const done=task.checklist.filter(x=>x.checked).length; const items=task.checklist.map(item=>`<label class="check-item"><input type="checkbox" data-action="check" data-key="${esc(item.key)}" data-saved="${item.checked}" ${item.checked?'checked':''}><span>${esc(checklistLabel(item.label))}</span><span class="field-feedback" data-feedback="check-${esc(item.key)}" aria-live="polite"></span></label>`).join('');
- return `<article class="task-card" data-id="${task.id}"><div class="card-top">${chip(task.status)}<span class="appointment-badge" data-appointment-date aria-label="Appointment date: ${esc(dateLabel(task.appointment_date))}"><span aria-hidden="true">◷</span> ${esc(dateLabel(task.appointment_date))}</span>${supervisor&&task.source==='manual'?`<span class="manual-badge">${esc(t('manualAdded'))} · ${esc(dateTime(task.created_at))}</span>`:''}</div><h3>${esc(task.client_name||'—')}</h3><p class="area">⌖ ${esc(task.location||t('noLocation'))}</p><div class="card-metrics"><span data-checklist-count>Checklist ${done}/${task.checklist.length}</span><span data-attachment-count>${Number.isInteger(task.attachment_count)?`${task.attachment_count} ${task.attachment_count===1?'file':'files'} uploaded`:'Files: —'}</span></div>${quickLinks(task)}<details class="task-details" ${supervisor?'open':''}><summary><span class="show-label">${esc(t('showDetails'))}</span><span class="hide-label">${esc(t('hideDetails'))}</span><span aria-hidden="true">⌄</span></summary><div class="details-content"><div class="info-grid">${field('Hostname',task.hostname,true)}${field(t('serial'),task.serial_number,true)}${field(t('phone'),task.contact_number,true)}${field('OS',task.os_name)}${field(t('model'),task.hw_model)}${field(t('lastLogon'),task.last_logged_on)}${field(t('date'),dateLabel(task.appointment_date))}${!supervisor&&!$('#engineerSelect').value?field(t('engineer'),task.engineer):''}${supervisor?field(t('source'),task.source==='excel'?`Excel · #${task.import_batch_id}`:task.source==='manual'?t('manual'):t('unknown')):''}</div><div class="update-grid"><label><span>${esc(t('status'))}</span><select data-action="status" data-saved="${esc(task.status)}">${statusOptions(task)}</select><span class="field-feedback" data-feedback="status" aria-live="polite"></span></label><label><span>${esc(t('remark'))}</span><textarea data-action="remark" data-saved="${esc(task.remark)}" rows="2">${esc(task.remark)}</textarea><span class="field-feedback" data-feedback="remark" aria-live="polite"></span><button type="button" class="secondary compact" data-action="save-remark">${esc(t('saveRemark'))}</button></label></div><div class="reschedule" data-reschedule ${task.status==='Reschedule'?'':'hidden'}><label><span>${esc(t('newDate'))}</span><input type="date" data-new-date value="${esc(task.appointment_date||'')}"></label><button type="button" class="primary" data-action="reschedule">${esc(t('move'))}</button></div><div class="checklist-header"><strong>${esc(t('checklist'))}</strong><span data-progress>${esc(t('progress',{done,total:task.checklist.length}))}</span></div><div class="checklist">${items}</div>${attachmentSection()}${supervisor?`<div class="button-row admin-actions"><button type="button" class="secondary" data-action="edit">${esc(t('edit'))}</button><button type="button" class="danger-outline" data-action="delete-task">${esc(t('delete'))}</button></div>`:''}</div></details></article>`;
+ return `<article class="task-card" data-id="${task.id}"><div class="card-top">${chip(task.status)}${taskFlags(task)}<span class="appointment-badge" data-appointment-date aria-label="Appointment date: ${esc(dateLabel(task.appointment_date))}"><span aria-hidden="true">◷</span> ${esc(dateLabel(task.appointment_date))}</span>${supervisor&&task.source==='manual'?`<span class="manual-badge">${esc(t('manualAdded'))} · ${esc(dateTime(task.created_at))}</span>`:''}</div><h3>${esc(task.client_name||'—')}</h3><p class="area">⌖ ${esc(task.location||t('noLocation'))}</p><div class="card-metrics"><span data-checklist-count>Checklist ${done}/${task.checklist.length}</span><span data-attachment-count>${Number.isInteger(task.attachment_count)?`${task.attachment_count} ${task.attachment_count===1?'file':'files'} uploaded`:'Files: —'}</span></div>${quickLinks(task)}<details class="task-details" ${supervisor?'open':''}><summary><span class="show-label">${esc(t('showDetails'))}</span><span class="hide-label">${esc(t('hideDetails'))}</span><span aria-hidden="true">⌄</span></summary><div class="details-content"><div class="info-grid">${field('Hostname',task.hostname,true)}${field(t('serial'),task.serial_number,true)}${field(t('phone'),task.contact_number,true)}${field('OS',task.os_name)}${field(t('model'),task.hw_model)}${field(t('lastLogon'),task.last_logged_on)}${field(t('date'),dateLabel(task.appointment_date))}${!supervisor&&!$('#engineerSelect').value?field(t('engineer'),task.engineer):''}${supervisor?field(t('source'),task.source==='excel'?`Excel · #${task.import_batch_id}`:task.source==='manual'?t('manual'):t('unknown')):''}</div><div class="update-grid"><label><span>${esc(t('status'))}</span><select data-action="status" data-saved="${esc(task.status)}">${statusOptions(task)}</select><span class="field-feedback" data-feedback="status" aria-live="polite"></span></label><label><span>${esc(t('remark'))}</span><textarea data-action="remark" data-saved="${esc(task.remark)}" rows="2">${esc(task.remark)}</textarea><span class="field-feedback" data-feedback="remark" aria-live="polite"></span><button type="button" class="secondary compact" data-action="save-remark">${esc(t('saveRemark'))}</button></label></div><div class="reschedule" data-reschedule ${task.status==='Reschedule'?'':'hidden'}><label><span>${esc(t('newDate'))}</span><input type="date" data-new-date value="${esc(task.appointment_date||'')}"></label><button type="button" class="primary" data-action="reschedule">${esc(t('move'))}</button></div><div class="checklist-header"><strong>${esc(t('checklist'))}</strong><span data-progress>${esc(t('progress',{done,total:task.checklist.length}))}</span></div><div class="checklist">${items}</div>${attachmentSection()}${supervisor?`<div class="button-row admin-actions"><button type="button" class="secondary" data-action="edit">${esc(t('edit'))}</button><button type="button" class="danger-outline" data-action="delete-task">${esc(t('delete'))}</button></div>`:''}</div></details></article>`;
 }
 
 const queues=new Map();
 function updateCache(task){for(const list of [state.engineerTasks,state.supervisorTasks]){const index=list.findIndex(x=>x.id===task.id);if(index>=0)list[index]=task;} if(state.selectedTask?.id===task.id)state.selectedTask=task; try{sessionStorage.setItem(`b2u-jobs:${$('#engineerSelect').value||'all'}:${$('#engineerDate').value}`,JSON.stringify(state.engineerTasks));}catch{} }
 function saveUpdate(card,body,feedbackKey,onSuccess,onFailure){
  const id=card.dataset.id, feedback=$(`[data-feedback="${feedbackKey}"]`,card); if(feedback)feedback.textContent=t('saving'); const previous=queues.get(id)||Promise.resolve();
- const run=previous.catch(()=>{}).then(async()=>{try{const result=await api(`/api/tasks/${id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});updateCache(result.task); if(card.isConnected){if(body.appointment_date!==undefined){const badge=$('[data-appointment-date]',card);if(badge){const label=dateLabel(result.task.appointment_date);badge.innerHTML=`<span aria-hidden="true">◷</span> ${esc(label)}`;badge.setAttribute('aria-label',`Appointment date: ${label}`);}const detail=$('.info-field',card).find(item=>$('span',item)?.textContent===t('date'));const value=detail&&$('strong',detail);if(value)value.textContent=dateLabel(result.task.appointment_date);}if(body.status!==undefined){const el=$('.status-chip',card); if(el)el.outerHTML=chip(result.task.status);} if(feedback)feedback.textContent=t('saved'); const count=$('[data-progress]',card); if(count)count.textContent=t('progress',{done:result.task.checklist.filter(x=>x.checked).length,total:result.task.checklist.length});const metric=$('[data-checklist-count]',card);if(metric)metric.textContent=`Checklist ${result.task.checklist.filter(x=>x.checked).length}/${result.task.checklist.length}`; if(state.view==='engineer'){const all=state.engineerTasks,done=all.filter(x=>x.status==='Completed').length;$('#dayProgressText').textContent=`${done} / ${all.length}`;$('#dayProgressBar').style.width=`${all.length?done/all.length*100:0}%`;}} onSuccess?.(result.task); }
+ const run=previous.catch(()=>{}).then(async()=>{try{const result=await api(`/api/tasks/${id}`,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});updateCache(result.task);refreshFlags(result.task); if(card.isConnected){if(body.appointment_date!==undefined){const badge=$('[data-appointment-date]',card);if(badge){const label=dateLabel(result.task.appointment_date);badge.innerHTML=`<span aria-hidden="true">◷</span> ${esc(label)}`;badge.setAttribute('aria-label',`Appointment date: ${label}`);}const detail=$$('.info-field',card).find(item=>$('span',item)?.textContent===t('date'));const value=detail&&$('strong',detail);if(value)value.textContent=dateLabel(result.task.appointment_date);}if(body.status!==undefined){const el=$('.status-chip',card); if(el)el.outerHTML=chip(result.task.status);} if(feedback)feedback.textContent=t('saved'); const count=$('[data-progress]',card); if(count)count.textContent=t('progress',{done:result.task.checklist.filter(x=>x.checked).length,total:result.task.checklist.length});const metric=$('[data-checklist-count]',card);if(metric)metric.textContent=`Checklist ${result.task.checklist.filter(x=>x.checked).length}/${result.task.checklist.length}`; if(state.view==='engineer'){const all=state.engineerTasks,done=all.filter(x=>x.status==='Completed').length;$('#dayProgressText').textContent=`${done} / ${all.length}`;$('#dayProgressBar').style.width=`${all.length?done/all.length*100:0}%`;}} onSuccess?.(result.task); }
  catch(error){onFailure?.(); if(feedback&&card.isConnected){feedback.textContent=''; const message=document.createElement('span');message.textContent=`${t('notSaved')}: ${error.message} `; const retry=document.createElement('button');retry.type='button';retry.className='retry';retry.textContent=t('retry');retry.onclick=()=>saveUpdate(card,body,feedbackKey,onSuccess,onFailure); feedback.append(message,retry);} }});
  queues.set(id,run);run.finally(()=>{if(queues.get(id)===run)queues.delete(id);});return run;
 }
 
-async function loadSupervisor(){ if(!state.unlocked)return; const params=new URLSearchParams(); for(const [id,key] of [['supervisorEngineer','engineer'],['supervisorDate','appointment_date'],['supervisorStatus','status'],['supervisorSource','source'],['supervisorSearch','search']]) if($(`#${id}`).value)params.set(key,$(`#${id}`).value); const request=++state.request; try{const [data,summary,batches]=await Promise.all([api(`/api/tasks?${params}`),api(`/api/summary?${new URLSearchParams({...(params.get('engineer')?{engineer:params.get('engineer')}:{ } ),...(params.get('appointment_date')?{appointment_date:params.get('appointment_date')}:{})})}`),api('/api/imports')]);if(request!==state.request)return;state.supervisorTasks=data.tasks;state.summary=summary;state.batches=batches.batches;state.limit=20;renderSupervisor();renderSummary();renderBatches();}catch(error){toast(error.message,true);} }
+async function loadSupervisor(){
+ if(!state.unlocked)return;
+ const params=new URLSearchParams();
+ for(const [id,key] of [['supervisorEngineer','engineer'],['supervisorDate','appointment_date'],['supervisorSearch','search']]){
+   const value=$('#'+id).value;
+   if(value)params.set(key,value);
+ }
+ const request=++state.request;
+ try{
+   const [data,batches]=await Promise.all([api('/api/tasks?'+params),api('/api/imports')]);
+   if(request!==state.request||!state.unlocked)return;
+   const tasks=data.tasks.filter(task=>matchesOps(task,'supervisor'));
+   const counts=Object.create(null);
+   for(const task of tasks)counts[task.status]=(counts[task.status]||0)+1;
+   state.summary={total:tasks.length,counts,manual_count:tasks.filter(task=>task.source==='manual').length};
+   const status=$('#supervisorStatus').value,source=$('#supervisorSource').value;
+   state.supervisorTasks=tasks.filter(task=>(!status||status===task.status)&&(!source||source===task.source));
+   state.batches=batches.batches;state.limit=20;renderSupervisor();renderSummary();renderBatches();
+ }catch(error){if(request===state.request)toast(error.message,true);}
+}
 function renderSummary(){if(!state.summary||!state.meta)return;const data=state.summary;$('#summaryCards').innerHTML=[{label:t('total'),count:data.total,status:''},...state.meta.statuses.map(status=>({label:statusLabel(status),count:data.counts[status]||0,status})),{label:t('manualCount'),count:data.manual_count,source:'manual'}].map(item=>{const active=item.source?$('#supervisorSource').value===item.source:!$('#supervisorSource').value&&$('#supervisorStatus').value===item.status;return `<button type="button" class="summary-tile ${active?'active':''}" data-summary-status="${esc(item.status??'')}" data-summary-source="${esc(item.source||'')}" aria-pressed="${active}"><span>${esc(item.label)}</span><strong>${item.count}</strong></button>`;}).join('');}
-function renderSupervisor(){if(!state.meta)return; const tasks=state.supervisorTasks; $('#supervisorCount').textContent=t('results',{count:tasks.length});$('#supervisorEmpty').hidden=!!tasks.length;$('#supervisorEmpty').textContent=t('noTasks');$('#taskRows').innerHTML=tasks.slice(0,state.limit).map(task=>`<tr><td><strong>${esc(task.client_name||'—')}</strong>${task.source==='manual'?`<small>${esc(t('manualAdded'))} · ${esc(dateTime(task.created_at))}</small>`:''}</td><td>${esc(task.engineer)}</td><td>${esc(dateLabel(task.appointment_date))}</td><td>${chip(task.status)}</td><td>${task.checklist.filter(x=>x.checked).length}/${task.checklist.length}</td><td><button type="button" class="secondary compact" data-action="view-task" data-id="${task.id}">${esc(t('edit'))}</button></td></tr>`).join('');$('#loadMore').hidden=tasks.length<=state.limit;}
+function renderSupervisor(){if(!state.meta)return; const tasks=state.supervisorTasks; $('#supervisorCount').textContent=t('results',{count:tasks.length});$('#supervisorEmpty').hidden=!!tasks.length;$('#supervisorEmpty').textContent=t('noTasks');$('#taskRows').innerHTML=tasks.slice(0,state.limit).map(task=>`<tr><td><strong>${esc(task.client_name||'—')}</strong>${task.source==='manual'?`<small>${esc(t('manualAdded'))} · ${esc(dateTime(task.created_at))}</small>`:''}</td><td>${esc(task.engineer)}</td><td>${esc(dateLabel(task.appointment_date))}</td><td>${chip(task.status)}${taskFlags(task)}</td><td>${task.checklist.filter(x=>x.checked).length}/${task.checklist.length}</td><td><button type="button" class="secondary compact" data-action="view-task" data-id="${task.id}">${esc(t('edit'))}</button></td></tr>`).join('');$('#loadMore').hidden=tasks.length<=state.limit;}
 function renderBatches(){ $('#batchRows').innerHTML=state.batches.map(batch=>`<tr><td><strong>${esc(batch.filename)}</strong><small>#${batch.id}</small></td><td>${esc(dateTime(batch.imported_at))}</td><td>${batch.inserted_count}</td><td>${batch.updated_count}</td><td>${batch.skipped_count}</td><td>${batch.linked_task_count}</td><td><button type="button" class="danger-outline compact" data-action="delete-batch" data-id="${batch.id}">${esc(t('delete'))}</button></td></tr>`).join('');$('#batchEmpty').hidden=!!state.batches.length;}
 
 function openTaskForm(task=null){state.editing=task?.id??null;const form=$('#taskForm');form.reset();fillFilters();$('#taskFormTitle').textContent=task?t('edit'):t('addTask');if(task){for(const [key,value] of Object.entries(task)){const field=form.elements.namedItem(key);if(field && typeof value!=='object')field.value=value??'';}}else{form.elements.appointment_date.value=localDate();form.elements.status.value='Pending';}openDialog($('#taskDialog'));}
@@ -164,13 +184,111 @@ $$('[role="tablist"]').forEach(list=>list.addEventListener('keydown',event=>{if(
 $('#engineerSelect').onchange=()=>{localStorage.setItem('b2u-engineer',$('#engineerSelect').value);loadEngineer();};$('#engineerDate').onchange=loadEngineer;
 for(const [id,offset] of [['prevDate',-1],['nextDate',1]])$(`#${id}`).onclick=()=>{const date=new Date(`${$('#engineerDate').value||localDate()}T12:00:00`);date.setDate(date.getDate()+offset);$('#engineerDate').value=`${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`;loadEngineer();};$('#today').onclick=()=>{$('#engineerDate').value=localDate();loadEngineer();};$('#allDates').onclick=()=>{$('#engineerDate').value='';loadEngineer();};
 $('#engineerSearch').oninput=renderEngineer;$('#engineerClearSearch').onclick=()=>{$('#engineerSearch').value='';renderEngineer();$('#engineerSearch').focus();};
-for(const id of ['supervisorEngineer','supervisorDate','supervisorStatus','supervisorSource'])$(`#${id}`).onchange=loadSupervisor;let searchTimer;$('#supervisorSearch').oninput=()=>{state.request++;clearTimeout(searchTimer);searchTimer=setTimeout(loadSupervisor,200);};$('#clearFilters').onclick=()=>{for(const id of ['supervisorEngineer','supervisorDate','supervisorStatus','supervisorSource','supervisorSearch'])$(`#${id}`).value='';loadSupervisor();};$('#loadMore').onclick=()=>{state.limit+=20;renderSupervisor();};
+for(const id of ['supervisorEngineer','supervisorDate','supervisorStatus','supervisorSource'])$(`#${id}`).onchange=loadSupervisor;let searchTimer;$('#supervisorSearch').oninput=()=>{state.request++;clearTimeout(searchTimer);searchTimer=setTimeout(loadSupervisor,200);};$('#clearFilters').onclick=()=>{for(const id of ['supervisorEngineer','supervisorDate','supervisorStatus','supervisorSource','supervisorSearch','supervisorSite','supervisorAttention'])$(`#${id}`).value='';loadSupervisor();};$('#loadMore').onclick=()=>{state.limit+=20;renderSupervisor();};
 $('#openTaskModal').onclick=()=>openTaskForm();
 $('#taskForm').onsubmit=async event=>{event.preventDefault();const data=Object.fromEntries(new FormData(event.currentTarget));try{await api(state.editing===null?'/api/tasks':`/api/admin/tasks/${state.editing}`,{method:state.editing===null?'POST':'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});$('#taskDialog').close();toast(t(state.editing===null?'taskAdded':'taskUpdated'));await loadMeta();await loadSupervisor();}catch(error){toast(error.message,true);}};
 $('#unlockForm').onsubmit=async event=>{event.preventDefault();$('#unlockError').textContent='';try{await api('/api/supervisor/unlock',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({pin:$('#supervisorPin').value})});state.unlocked=true;updateSession();$('#unlockDialog').close();switchView('supervisor');}catch(error){$('#unlockError').textContent=error.message;}};
 $('#lockSupervisor').onclick=async()=>{try{await api('/api/supervisor/lock',{method:'POST'});state.unlocked=false;updateSession();}catch(error){toast(error.message,true);}};
 $('#changePinForm').onsubmit=async event=>{event.preventDefault();const form=event.currentTarget,button=$('button',form);button.disabled=true;$('#pinMessage').textContent=t('saving');try{await api('/api/supervisor/change-pin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(form)))});form.reset();state.unlocked=false;updateSession();$('#pinMessage').textContent=`${t('pinDone')} Sign in to Supervisor again.`;}catch(error){$('#pinMessage').textContent=error.message;}finally{button.disabled=false;}};
 $('#clearAllTasks').onclick=async()=>{if(!await confirmAction(t('confirmReset'),`${t('resetWarning')}\n\n${t('backup')}`,true))return;try{await api('/api/admin/tasks',{method:'DELETE'});toast(t('deleteDone'));await loadMeta();await loadSupervisor();}catch(error){toast(error.message,true);}};
+const sites=['Bangi','Centre','Crystal Plaza','Branch'];
+const myt=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Kuala_Lumpur',year:'numeric',month:'2-digit',day:'2-digit'});
+function siteOf(task){
+  return task.site || sites.find(site=>String(task.location||'').toLowerCase().includes(site.toLowerCase())) || 'Other';
+}
+function attention(task){
+  if(task.status==='Completed')return task.attachment_count===0?'Missing report':'';
+  return task.appointment_date && task.appointment_date<myt.format(new Date())?'Overdue':'';
+}
+function taskFlags(task){
+  const alert=attention(task),site=siteOf(task);
+  return `<span data-flags="${task.id}">${site==='Other'?'':esc(site)}${alert?'<strong class="attention">'+alert+'</strong>':''}</span>`;
+}
+function refreshFlags(task){
+  $$('[data-flags="'+task.id+'"]').forEach(el=>el.outerHTML=taskFlags(task));
+}
+function matchesOps(task,view){
+  const site=$('#'+view+'Site').value,flag=$('#'+view+'Attention').value;
+  return (!site||site===siteOf(task))&&(!flag||flag===attention(task));
+}
+for(const view of ['engineer','supervisor']){
+  const panel=$('.'+view+'-filters');
+  for(const [key,label,items,first] of [
+    ['Site','Site',[...sites,'Other'],'All sites'],
+    ['Attention','Follow-up',['Overdue','Missing report'],'All tasks']
+  ]){
+    const wrapper=document.createElement('label'),select=document.createElement('select');
+    wrapper.textContent=label;select.id=view+key;selectOptions(select,items,first);
+    select.onchange=view==='engineer'?renderEngineer:loadSupervisor;
+    wrapper.append(select);panel.insertBefore(wrapper,$('.search-field',panel));
+  }
+}
+
+async function previewImport(file,index,total){
+  const dialog=$('#previewDialog'),confirm=$('#commitImport'),check=$('#recheck'),rows=$('#reviewRows');
+  const edits=Object.create(null);
+  let approved=null,expected='',corrections='',closed=false;
+  $('#previewName').textContent=index+' of '+total+' · '+file.name;
+  async function inspect(){
+    const form=new FormData();
+    corrections=JSON.stringify(edits);
+    form.append('file',file);form.append('corrections',corrections);
+    const data=await api('/api/import?preview=true',{method:'POST',body:form});
+    if(closed)return;
+    if(!state.unlocked)throw new Error('Unlock supervisor to continue.');
+    expected=data.expected;
+    const notes=[...data.excluded,...data.warnings];
+    $('#previewResults').innerHTML=`
+      <p><strong>${data.inserted} new · ${data.updated} updates · ${data.skipped} skipped</strong></p>
+      <div class="table-wrap"><table><thead><tr><th>Sheet</th><th>Header row</th><th>Read</th><th>New</th><th>Update</th><th>Skip</th></tr></thead>
+      <tbody>${data.breakdown.map(s=>`<tr><td>${esc(s.sheet)}</td><td>${s.header}</td><td>${s.added+s.updated+s.skipped}</td><td>${s.added}</td><td>${s.updated}</td><td>${s.skipped}</td></tr>`).join('')}</tbody></table></div>
+      ${notes.length?'<ul>'+notes.map(note=>'<li>'+esc(note)+'</li>').join('')+'</ul>':''}
+      <p>New tasks start as Pending. Edits apply only to this import.</p>
+      ${data.review.length?'<strong>Review '+data.review.length+' rows. Open a row to correct it, then check edits.</strong>':''}`;
+    rows.replaceChildren();
+    for(const item of data.review){
+      const detail=document.createElement('details');
+      detail.innerHTML='<summary>'+esc(item.issues.join(' · '))+'</summary>';
+      detail.ontoggle=()=>{
+        if(!detail.open||detail.querySelector('input'))return;
+        const grid=document.createElement('div');grid.className='form-grid';
+        for(const [key,value] of Object.entries(item.fields)){
+          const label=document.createElement('label'),input=document.createElement('input');
+          label.textContent=key.replaceAll('_',' ');input.value=value;
+          input.oninput=()=>{
+            const sheet=edits[item.sheet]??=Object.create(null);
+            (sheet[item.row]??={})[key]=input.value.trim();
+            confirm.disabled=true;check.disabled=false;
+          };
+          label.append(input);grid.append(label);
+        }
+        detail.append(grid);
+      };
+      rows.append(detail);
+    }
+    confirm.disabled=data.inserted+data.updated===0;
+    confirm.textContent=data.skipped?'Import and skip '+data.skipped:'Confirm import';
+    check.hidden=!data.review.length;check.disabled=true;
+  }
+  await inspect();
+  return new Promise(resolve=>{
+    $('#skipFile').hidden=index===total;
+    $('#skipFile').onclick=()=>{approved={skip:true};dialog.close();};
+    confirm.onclick=()=>{approved={expected,corrections};dialog.close();};
+    check.onclick=async()=>{
+      check.disabled=true;check.textContent='Checking…';rows.inert=true;
+      try{await inspect();}catch(error){if(!closed){toast(error.message,true);check.disabled=false;}}
+      finally{if(!closed){rows.inert=false;check.textContent='Check edits';}}
+    };
+    dialog.addEventListener('close',()=>{
+      closed=true;rows.inert=false;check.textContent='Check edits';
+      rows.replaceChildren();$('#previewResults').replaceChildren();
+      confirm.onclick=check.onclick=$('#skipFile').onclick=null;resolve(approved);
+    },{once:true});
+    openDialog(dialog);
+  });
+}
+
 const cancelExcelSelection=document.createElement('button');
 cancelExcelSelection.type='button';cancelExcelSelection.className='secondary';
 cancelExcelSelection.textContent='Cancel selection';cancelExcelSelection.hidden=true;
@@ -189,7 +307,7 @@ function chooseExcel(files){
   }
   state.files=selected;
   $('#fileStatus').textContent=`${selected.length} file(s) selected: ${selected.map(file=>file.name).join(', ')}`;
-  $('#importButton').disabled=false;$('#importButton').textContent='Import files';cancelExcelSelection.hidden=false;
+  $('#importButton').disabled=false;$('#importButton').textContent='Preview files';cancelExcelSelection.hidden=false;
 }
 $('#excelFile').multiple=true;
 $('#excelFile').onchange=event=>chooseExcel(event.target.files);
@@ -200,15 +318,22 @@ $('#importButton').onclick=async()=>{
   button.disabled=true;input.disabled=true;cancelExcelSelection.disabled=true;
   try{
     for(const [index,file] of files.entries()){
-      $('#fileStatus').textContent=`Importing ${index+1} of ${files.length}: ${file.name}…`;
+      $('#fileStatus').textContent=`Checking ${index+1} of ${files.length}: ${file.name}…`;
       const form=new FormData();form.append('file',file);
-      try{const result=await api('/api/import',{method:'POST',body:form});results.push(`${file.name}: ${t('importDone',{id:result.batch_id,added:result.inserted,updated:result.updated,skipped:result.skipped})}${result.sheets?.length?' Sheets: '+result.sheets.join(', ')+'.':''}${result.errors.length?' '+result.errors.join(' '):''}${result.warnings?.length?' '+result.warnings.join(' '):''}`);}
+      try{
+        const reviewed=await previewImport(file,index+1,files.length);
+        if(!reviewed){results.push('Cancelled remaining files.');break;}
+        if(reviewed.skip){results.push(file.name+': skipped by supervisor.');continue;}
+        form.append('corrections',reviewed.corrections);
+        form.append('expected',reviewed.expected);
+        $('#fileStatus').textContent='Importing '+file.name+'…';
+        const result=await api('/api/import',{method:'POST',body:form});results.push(`${file.name}: ${t('importDone',{id:result.batch_id,added:result.inserted,updated:result.updated,skipped:result.skipped})}${result.sheets?.length?' Sheets: '+result.sheets.join(', ')+'.':''}${result.errors.length?' '+result.errors.join(' '):''}${result.warnings?.length?' '+result.warnings.join(' '):''}`);}
       catch(error){failed.push(file);results.push(`${file.name}: Failed — ${error.message}`);}
     }
     state.files=failed;input.value='';
     $('#fileStatus').textContent=results.join('\n')+(failed.length?'\nRetry will only import failed files.':'');
     try{await loadMeta();await loadSupervisor();}catch(error){toast(`Imports finished, but refreshing failed: ${error.message}`,true);}
-  }finally{state.importing=false;input.disabled=false;button.disabled=!state.files.length;button.textContent=state.files.length?'Retry failed files':'Import file';cancelExcelSelection.disabled=false;cancelExcelSelection.hidden=!state.files.length;}
+  }finally{state.importing=false;input.disabled=false;button.disabled=!state.files.length;button.textContent=state.files.length?'Retry failed files':'Preview files';cancelExcelSelection.disabled=false;cancelExcelSelection.hidden=!state.files.length;}
 };
 function setTaskLayout(layout){
   const list=layout==='list';$('#engineerTasks').classList.toggle('list-mode',list);
@@ -230,6 +355,28 @@ async function setupStaff(){state.staffAuthenticated=true;const session=await ap
 $('#staffLoginForm').onsubmit=async event=>{event.preventDefault();const form=event.currentTarget,button=$('button[type="submit"]',form);button.disabled=true;$('#staffLoginError').textContent='';try{await api('/api/staff/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(form)))});await setupStaff();form.reset();$('#staffLoginDialog').close();}catch(error){$('#staffLoginError').textContent=error.message;}finally{button.disabled=false;}};
 $('#staffLogout').onclick=async()=>{try{await api('/api/staff/logout',{method:'POST'});resetStaffUI();showStaffLogin();}catch(error){toast(error.message,true);}};
 const settingsLists={audit:{items:[],expanded:false},backups:{items:[],expanded:false}};
+function sizeMB(bytes){return (bytes/1048576).toFixed(1)+' MB';}
+function showStorage(storage){
+  const used=100*(1-storage.free/storage.total);
+  $('#diskUsage').innerHTML=`<strong>Storage · ${used.toFixed(1)}% used</strong>
+    <progress aria-label="Disk used" value="${used}" max="100"></progress>
+    <p>Database incl. files: ${sizeMB(storage.database)} · Backups: ${sizeMB(storage.backups)}</p>
+    <p>Disk free: ${sizeMB(storage.free)} of ${sizeMB(storage.total)} (filesystem, not plan quota)</p>
+    ${used>=80||storage.free<2*storage.database?'<strong class="attention">Low storage. Review backups before importing or uploading files.</strong>':''}`;
+}
+$('#cleanup').onclick=async()=>{
+  const days=Number($('#keepDays').value),cutoff=Date.now()-days*86400000;
+  const old=settingsLists.backups.items.filter(b=>b.valid).slice(1).filter(b=>Date.parse(b.created_at)<cutoff);
+  if(!old.length){toast('No eligible backups for this period.');return;}
+  const filenames=old.map(b=>b.filename);
+  const size=sizeMB(old.reduce((sum,b)=>sum+b.size_bytes,0));
+  if(!await confirmAction('Delete '+old.length+' backups?',size+' older than '+days+' days. This cannot be undone.\n\n'+filenames.join('\n'),true))return;
+  try{
+    const result=await api('/api/admin/backups/cleanup?days='+days,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(filenames)});
+    toast(result.deleted+' backups deleted.');
+  }catch(error){toast(error.message,true);}
+  await loadStaffSettings();
+};
 function makeSeeMore(emptySelector,rowsId,onToggle){
   const button=document.createElement('button');button.type='button';button.className='secondary compact';button.hidden=true;
   button.setAttribute('aria-controls',rowsId);button.setAttribute('aria-expanded','false');
@@ -243,7 +390,7 @@ function updateSeeMore(button,expanded,count){button.hidden=count<=5;button.text
 function renderAudit(events){settingsLists.audit.items=events;const visible=settingsLists.audit.expanded?events:events.slice(0,5);$('#auditRows').innerHTML=visible.map(event=>{const details=Object.entries(event.details||{}).map(([key,value])=>`${key}: ${typeof value==='object'?JSON.stringify(value):value}`).join(' · ');return `<tr><td>${esc(utcDateTime(event.occurred_at))}</td><td>${esc(event.actor)}</td><td>${esc(event.action)}</td><td>${esc(event.entity_type)}${event.entity_id?` #${esc(event.entity_id)}`:''}</td><td>${esc(details||'—')}</td><td><button type="button" class="danger-outline compact" data-action="delete-audit" data-id="${event.id}">Delete</button></td></tr>`;}).join('');$('#auditEmpty').hidden=events.length>0;updateSeeMore(auditMore,settingsLists.audit.expanded,events.length);}
 async function loadAuditLog(){const data=await api('/api/supervisor/audit-log?limit=100');renderAudit(data.events);}
 function renderBackups(backups){settingsLists.backups.items=backups;const visible=settingsLists.backups.expanded?backups:backups.slice(0,5);$('#backupRows').innerHTML=visible.map(backup=>`<tr><td>${esc(backup.filename)}</td><td>${esc(utcDateTime(backup.created_at))}</td><td>${(backup.size_bytes/1024).toFixed(1)} KB</td><td>${backup.valid?'Verified':'Invalid'}</td><td><div class="button-row">${backup.valid?`<button type="button" class="secondary compact" data-action="restore-backup" data-filename="${esc(backup.filename)}">Restore</button>`:''}<button type="button" class="danger-outline compact" data-action="delete-backup" data-filename="${esc(backup.filename)}">Delete</button></div></td></tr>`).join('');$('#backupEmpty').hidden=backups.length>0;updateSeeMore(backupsMore,settingsLists.backups.expanded,backups.length);}
-async function loadBackups(){const data=await api('/api/admin/backups');renderBackups(data.backups);}
+async function loadBackups(){const data=await api('/api/admin/backups');renderBackups(data.backups);showStorage(data.storage);}
 async function loadStaffSettings(){try{const [credentials]=await Promise.all([api('/api/supervisor/staff-credentials'),loadAuditLog(),loadBackups()]);$('#currentStaffId').textContent=credentials.staff_id;}catch(error){toast(error.message,true);}}
 $('#refreshAudit').onclick=()=>loadAuditLog().catch(error=>toast(error.message,true));
 $('#refreshBackups').onclick=()=>loadBackups().catch(error=>toast(error.message,true));

@@ -144,6 +144,8 @@ def init_db(path: Path | str = DATABASE_PATH) -> None:
         # Lightweight migrations keep existing Phase 1 databases usable.
         task_columns = {row["name"] for row in db.execute("PRAGMA table_info(tasks)")}
         legacy_batch_schema = "import_batch_id" not in task_columns
+        if "site" not in task_columns:
+            db.execute("ALTER TABLE tasks ADD COLUMN site TEXT NOT NULL DEFAULT ''")
         if legacy_batch_schema:
             db.execute("ALTER TABLE tasks ADD COLUMN import_batch_id INTEGER REFERENCES import_history(id) ON DELETE SET NULL")
         if "source" not in task_columns:

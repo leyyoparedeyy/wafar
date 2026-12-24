@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 from contextlib import asynccontextmanager, closing
-from datetime import date
+from datetime import date, datetime, timedelta, timezone
+import shutil
 import hmac
 import hashlib
 import json
@@ -13,7 +14,7 @@ from io import BytesIO
 from zipfile import BadZipFile
 from urllib.parse import quote
 
-from fastapi import Depends, FastAPI, File, HTTPException, Request, Response, UploadFile
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
@@ -44,7 +45,7 @@ from .database import (
     write_audit,
 )
 from .date_utils import normalize_date
-from .excel_service import export_workbook, import_workbook
+from .excel_service import FIELD_MAP, export_workbook, import_workbook
 from .schemas import SupervisorPinChange, SupervisorUnlock, TaskCreate, TaskUpdate, StaffLogin, StaffCredentials
 
 
@@ -636,9 +637,26 @@ def delete_task(task_id: int, _auth: None = Depends(require_supervisor)) -> dict
     return {"message": "Task deleted", "id": task_id}
 
 
+def _corrections(raw):
+    edits = json.loads(raw)
+    if not isinstance(edits, dict):
+        raise ValueError("Invalid corrections")
+    for rows in edits.values():
+        if not isinstance(rows, dict):
+            raise ValueError("Invalid sheet corrections")
+        for fields in rows.values():
+            if not isinstance(fields, dict) or any(
+                key not in FIELD_MAP.values() or not isinstance(value, str) or len(value)>32767
+                for key, value in fields.items()
+            ):
+                raise ValueError("Invalid row corrections")
+    return edits
+
+
 @app.post("/api/import")
 def import_excel(
-    file: UploadFile = File(...), _auth: None = Depends(require_supervisor)
+    file: UploadFile = File(...), _auth: None = Depends(require_supervisor),
+    preview: bool = False, corrections: str = Form("{}"), expected: str = Form("")
 ) -> dict:
     if not file.filename or Path(file.filename).suffix.lower() != ".xlsx":
         raise HTTPException(status_code=400, detail="Please upload an .xlsx file")
@@ -647,13 +665,22 @@ def import_excel(
         raise HTTPException(status_code=413, detail="Excel file is too large. Maximum size is 10 MB.")
     try:
         with db_session(DATABASE_PATH) as db:
-            result = import_workbook(db, BytesIO(data), file.filename)
+            result = import_workbook(db, BytesIO(data), file.filename, _corrections(corrections))
+            fingerprint = hashlib.sha256(data + corrections.encode() + json.dumps(result).encode()).hexdigest()
+            if preview:
+                db.rollback()
+                result.pop("batch_id")
+                return {**result, "expected": fingerprint}
+            if expected and expected != fingerprint:
+                raise HTTPException(status_code=409, detail="Import results changed. Preview this file again.")
             _audit(db, "import.completed", "import_batch", result["batch_id"], {
                 "filename": Path(file.filename).name,
                 "inserted": result["inserted"],
                 "updated": result["updated"],
                 "skipped": result["skipped"],
             })
+    except HTTPException:
+        raise
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except (BadZipFile, KeyError, OSError, EOFError) as exc:
@@ -718,7 +745,33 @@ def list_audit_log(
 
 @app.get("/api/admin/backups")
 def list_backups(_auth: None = Depends(require_supervisor)) -> dict:
-    return {"backups": list_database_backups(DATABASE_PATH)}
+    backups = list_database_backups(DATABASE_PATH)
+    disk = shutil.disk_usage(DATABASE_PATH.parent)
+    return {"backups": backups, "storage": {
+        "total": disk.total, "free": disk.free,
+        "database": DATABASE_PATH.stat().st_size,
+        "backups": sum(item["size_bytes"] for item in backups),
+    }}
+
+
+@app.post("/api/admin/backups/cleanup")
+def cleanup_backups(filenames: list[str], days: int, _auth: None = Depends(require_supervisor)):
+    if days not in (7, 30, 90) or not filenames:
+        raise HTTPException(400, "Choose a retention period and backups.")
+    backups = list_database_backups(DATABASE_PATH)
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    valid = [item for item in backups if item["valid"]]
+    eligible = {item["filename"] for item in valid[1:] if datetime.fromisoformat(item["created_at"]) < cutoff}
+    if not set(filenames) <= eligible:
+        raise HTTPException(409, "Backup list changed or protected. Refresh and review again.")
+    for filename in set(filenames):
+        try:
+            resolve_backup_path(DATABASE_PATH, filename).unlink()
+        except OSError as exc:
+            raise HTTPException(500, "Cleanup interrupted. Refresh to check remaining backups.") from exc
+        with db_session(DATABASE_PATH) as db:
+            _audit(db, "backup.deleted", "backup", filename)
+    return {"deleted": len(set(filenames))}
 
 
 @app.delete("/api/supervisor/audit-log/{event_id}")

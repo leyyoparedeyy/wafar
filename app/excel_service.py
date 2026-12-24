@@ -10,7 +10,7 @@ from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.worksheet.table import Table, TableStyleInfo
 
-from .config import EXCEL_COLUMNS
+from .config import EXCEL_COLUMNS, STATUSES
 from .database import ensure_checklist, utc_now
 from .date_utils import normalize_date
 
@@ -107,8 +107,7 @@ def _find_without_device(db: sqlite3.Connection, name: str, phone: str, engineer
     return matches[0] if matches else None
 
 
-def _sheet_positions(sheet):
-    first = next(sheet.iter_rows(min_row=1, max_row=1, values_only=True), ())
+def _sheet_positions(sheet, first):
     canonical = {column.casefold(): column for column in EXCEL_COLUMNS}
     positions = {}
     location_columns = []
@@ -141,21 +140,40 @@ def _combined_location(cells, indices):
     return "; ".join(values)
 
 
-def import_workbook(db: sqlite3.Connection, file_obj: BinaryIO, filename: str) -> dict:
+def _header(sheet):
+    for number, cells in enumerate(sheet.iter_rows(max_row=20, values_only=True), 1):
+        positions, locations = _sheet_positions(sheet, cells)
+        person = "Name" in positions and "Contact numb" in positions
+        device = "Hostname" in positions or "Serial-Number" in positions
+        if person or (device and positions.keys() & {"ENGINEER", "DATE APP", "Location"}):
+            return number, cells, positions, locations
+    return None
+
+
+def import_workbook(db: sqlite3.Connection, file_obj: BinaryIO, filename: str, corrections=None) -> dict:
     workbook = load_workbook(file_obj, data_only=True, read_only=True)
+    try:
+        return _sync(db, workbook, filename, corrections or {})
+    finally:
+        workbook.close()
+
+
+def _sync(db, workbook, filename, corrections):
     # Ignore known non-appointment tabs; they may contain huge inventory lists.
     # A suitable task sheet must contain identifying headers and at least one
     # scheduling/client field. Never infer a meaning for an unrecognised header.
     ignored = {"migration", "inventory", "updates", "issue", "issues"}
     sheets = []
+    excluded = []
     for sheet in workbook.worksheets:
         if sheet.title.strip().casefold() in ignored or sheet.sheet_state != "visible":
+            excluded.append(f"{sheet.title}: hidden or non-appointment sheet")
             continue
-        positions, location_columns = _sheet_positions(sheet)
-        identity = ("Name" in positions and "Contact numb" in positions) or "Hostname" in positions or "Serial-Number" in positions
-        context = any(column in positions for column in ("ENGINEER", "DATE APP", "Location"))
-        if identity and (context or ("Name" in positions and "Contact numb" in positions)):
-            sheets.append((sheet, positions, location_columns))
+        header = _header(sheet)
+        if header:
+            sheets.append((sheet, *header))
+        else:
+            excluded.append(f"{sheet.title}: no appointment header in first 20 rows")
     if not sheets:
         raise ValueError("No appointment sheet found. Use recognised headers such as Name and Contact number, or Hostname or Serial-Number, plus ENGINEER, DATE APP or Location.")
 
@@ -175,16 +193,18 @@ def import_workbook(db: sqlite3.Connection, file_obj: BinaryIO, filename: str) -
     seen_serials: dict[tuple[str, str], tuple[str, str, int]] = {}
     seen_hosts: dict[tuple[str, str], tuple[str, str, int]] = {}
     seen_people: set[tuple[tuple[str, str], str]] = set()
-    for sheet, positions, location_columns in sheets:
-      has_status = "STATUS" in positions
-      header_cells = next(sheet.iter_rows(min_row=1, max_row=1, values_only=True), ())
+    breakdown, review = [], []
+    for sheet, header_row, header_cells, positions, location_columns in sheets:
+      before = inserted, updated, skipped
+      site = next((s for s in ("Crystal Plaza", "Bangi", "Centre", "Branch")
+                   if s.casefold() in sheet.title.casefold()), "")
       recognised = set(positions.values()) | set(location_columns)
       unknown = [_text(value) for index, value in enumerate(header_cells) if _text(value) and index not in recognised]
       if unknown:
           warnings.append(f"{sheet.title}: unrecognised columns not imported: {', '.join(unknown)}")
       if len(location_columns) > 1:
           warnings.append(f"{sheet.title}: multiple Location columns combined; please review the resulting addresses")
-      for row_number, cells in enumerate(sheet.iter_rows(min_row=2, max_col=max(recognised) + 1, values_only=True), start=2):
+      for row_number, cells in enumerate(sheet.iter_rows(min_row=header_row+1, max_col=max(recognised) + 1, values_only=True), start=header_row+1):
         if not any(cells[index] not in (None, "") for index in recognised):
             # Blank formatted rows are not failed client records.
             continue
@@ -194,18 +214,33 @@ def import_workbook(db: sqlite3.Connection, file_obj: BinaryIO, filename: str) -
             record["location"] = _combined_location(cells, location_columns)
         # A repeated placeholder is not a device identity and must never match
         # or conflict with another device's serial number.
+        edits = corrections.get(sheet.title, {}).get(str(row_number), {})
+        record.update(edits)
+        original = record.copy()
+        issues = []
+        def flag(message):
+            if not issues:
+                review.append({"sheet": sheet.title, "row": row_number, "fields": original, "issues": issues})
+            issues.append(message)
+
         serial_unknown = record["serial_number"].casefold() == "unknown"
         if serial_unknown:
             record["serial_number"] = ""
         date_is_valid = True
         try:
-            record["appointment_date"] = normalize_date(raw["DATE APP"], default_year=current_year)
+            record["appointment_date"] = normalize_date(edits.get("appointment_date", raw["DATE APP"]), default_year=current_year)
         except ValueError as exc:
             date_is_valid = False
             record["appointment_date"] = None
             warnings.append(f"{sheet.title} row {row_number}: {exc}; date left unchanged or empty, please review")
+            flag(warnings[-1])
+        if record["status"] and record["status"] not in STATUSES:
+            warnings.append(f"{sheet.title} row {row_number}: unknown status; keeping existing status or Pending")
+            flag(warnings[-1])
+            record["status"] = ""
         if not record["hostname"] and not record["serial_number"] and not _person_key(record["client_name"], record["contact_number"]):
             errors.append(f"{sheet.title} row {row_number}: provide Hostname, Serial-Number, or both Name and Contact number")
+            flag(errors[-1])
             skipped += 1
             continue
 
@@ -218,21 +253,25 @@ def import_workbook(db: sqlite3.Connection, file_obj: BinaryIO, filename: str) -
             previous_sheet, previous_host, previous_row = seen_serials[serial_identity]
             reason = "duplicate task" if host_key and host_key == previous_host else "serial conflicts with another task"
             errors.append(f"{sheet.title} row {row_number}: {reason}; compare with {previous_sheet} row {previous_row}")
+            flag(errors[-1])
             skipped += 1
             continue
         if host_key and host_identity in seen_hosts:
             previous_sheet, previous_serial, previous_row = seen_hosts[host_identity]
             if previous_serial and serial_key and previous_serial != serial_key:
                 errors.append(f"{sheet.title} row {row_number}: Hostname has conflicting serial numbers; compare with {previous_sheet} row {previous_row}")
+                flag(errors[-1])
                 skipped += 1
                 continue
             errors.append(f"{sheet.title} row {row_number}: duplicate Hostname; compare with {previous_sheet} row {previous_row}")
+            flag(errors[-1])
             skipped += 1
             continue
         person_key = _person_key(record["client_name"], record["contact_number"]) if not host_key and not serial_key else None
         person_identity = (person_key, engineer_key) if person_key else None
         if person_identity and person_identity in seen_people:
             errors.append(f"{sheet.title} row {row_number}: repeated name and phone without a device ID; please review")
+            flag(errors[-1])
             skipped += 1
             continue
         try:
@@ -241,6 +280,7 @@ def import_workbook(db: sqlite3.Connection, file_obj: BinaryIO, filename: str) -
                 existing = _find_without_device(db, record["client_name"], record["contact_number"], record["engineer"])
         except ValueError as exc:
             errors.append(f"{sheet.title} row {row_number}: {exc}; please review")
+            flag(errors[-1])
             skipped += 1
             continue
         if serial_key:
@@ -255,18 +295,20 @@ def import_workbook(db: sqlite3.Connection, file_obj: BinaryIO, filename: str) -
             values = {
                 key: record[key]
                 for column, key in FIELD_MAP.items()
-                if column in positions and column not in ("DATE APP", "REMARK", "STATUS")
+                if (column in positions or key in edits) and column not in ("DATE APP", "REMARK", "STATUS")
             }
+            if site:
+                values["site"] = site
             if not record['engineer'] and existing['engineer']:
                 values.pop('engineer', None)
             if serial_unknown and existing["serial_number"]:
                 values["serial_number"] = existing["serial_number"]
-            if date_is_valid and "DATE APP" in positions and not existing["date_web_modified"]:
+            if date_is_valid and ("DATE APP" in positions or "appointment_date" in edits) and not existing["date_web_modified"]:
                 values["appointment_date"] = record["appointment_date"]
-            if "REMARK" in positions and not existing["remark_web_modified"]:
+            if ("REMARK" in positions or "remark" in edits) and not existing["remark_web_modified"]:
                 values["remark"] = record["remark"]
-            if has_status and not existing["status_web_modified"]:
-                values["status"] = record["status"] or "Pending"
+            if record["status"] and not existing["status_web_modified"]:
+                values["status"] = record["status"]
             assignments = ", ".join(f"{key} = ?" for key in values)
             db.execute(
                 f"UPDATE tasks SET {assignments}, updated_at = ? WHERE id = ?",
@@ -280,18 +322,20 @@ def import_workbook(db: sqlite3.Connection, file_obj: BinaryIO, filename: str) -
                 INSERT INTO tasks(
                     engineer, hostname, client_name, contact_number, location, last_logged_on,
                     os_name, serial_number, hw_model, appointment_date, remark, status,
-                    import_batch_id, source, created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, 'excel', ?, ?)
+                    import_batch_id, source, created_at, updated_at, site
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Pending', ?, 'excel', ?, ?, ?)
                 """,
                 (
                     record["engineer"], record["hostname"], record["client_name"],
                     record["contact_number"], record["location"], record["last_logged_on"],
                     record["os_name"], record["serial_number"], record["hw_model"],
-                    record["appointment_date"], record["remark"], batch_id, now, now,
+                    record["appointment_date"], record["remark"], batch_id, now, now, site,
                 ),
             )
             ensure_checklist(db, cursor.lastrowid)
             inserted += 1
+      breakdown.append({"sheet": sheet.title, "header": header_row, "added": inserted-before[0],
+                        "updated": updated-before[1], "skipped": skipped-before[2]})
 
     db.execute(
         """
@@ -309,7 +353,8 @@ def import_workbook(db: sqlite3.Connection, file_obj: BinaryIO, filename: str) -
         "skipped": skipped,
         "errors": errors,
         "warnings": warnings,
-        "sheets": [sheet.title for sheet, _, _ in sheets],
+        "sheets": [sheet.title for sheet, *_ in sheets],
+        "breakdown": breakdown, "excluded": excluded, "review": review,
     }
 
 
